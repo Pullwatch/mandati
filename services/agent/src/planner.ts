@@ -118,7 +118,9 @@ function rulePicks(request: string, eligible: readonly Offer[], log: string[]): 
   for (const [i, segment] of segments.entries()) {
     let best: { offer: Offer; score: number } | undefined;
     for (const offer of eligible) {
-      const score = new Set(words(offer.name).filter((n) => segment.some((w) => wordMatches(w, n)))).size;
+      const matched = new Set(words(offer.name).filter((n) => segment.some((w) => wordMatches(w, n))));
+      // At least one real word must match: a lone "C" or "500" ("USB-C" vs "ვიტამინი C") names nothing.
+      const score = [...matched].some((n) => /^\p{L}{3,}$/u.test(n)) ? matched.size : 0;
       if (score && (!best || score > best.score || (score === best.score && offer.priceTetri < best.offer.priceTetri))) best = { offer, score };
     }
     if (!best) {
