@@ -1,0 +1,247 @@
+{
+  "merchantId": "kutaisi-grocery",
+  "currency": "GEL",
+  "source": "mock",
+  "products": [
+    {
+      "sku": "grc-bread-01",
+      "name": "პური (თონის)",
+      "description": "თონეში გამომცხვარი ხორბლის პური, ერთი ცალი.",
+      "priceTetri": 120,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-milk-01",
+      "name": "რძე 1ლ",
+      "description": "პასტერიზებული ძროხის რძე 1 ლიტრიან შეფუთვაში.",
+      "priceTetri": 450,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-cheese-01",
+      "name": "იმერული ყველი 1კგ",
+      "description": "იმერული ყველი 1 კილოგრამი, დამარილებული.",
+      "priceTetri": 1700,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-buckwheat-01",
+      "name": "წიწიბურა 1კგ",
+      "description": "წიწიბურას მარცვალი, 1 კილოგრამიანი შეფუთვა.",
+      "priceTetri": 550,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-apples-01",
+      "name": "ვაშლი 1კგ",
+      "description": "ახალი ვაშლი, 1 კილოგრამი.",
+      "priceTetri": 380,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-tea-01",
+      "name": "ჩაი",
+      "description": "შავი ჩაი, 100 გრამიანი შეფუთვა.",
+      "priceTetri": 410,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-honey-99",
+      "name": "თაფლი 1კგ",
+      "description": "ბუნებრივი თაფლი 1 კილოგრამიან ქილაში.",
+      "priceTetri": 2400,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-eggs-10",
+      "name": "კვერცხი 10 ცალი",
+      "description": "ქათმის კვერცხი, შეფუთვაში 10 ცალი.",
+      "priceTetri": 620,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-butter-01",
+      "name": "კარაქი 200გრ",
+      "description": "კარაქი 200 გრამიან შეფუთვაში.",
+      "priceTetri": 780,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-yogurt-01",
+      "name": "იოგურტი 500გრ",
+      "description": "ნატურალური იოგურტი 500 გრამი.",
+      "priceTetri": 390,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-rice-01",
+      "name": "ბრინჯი 1კგ",
+      "description": "გრძელმარცვლიანი ბრინჯი 1 კილოგრამი.",
+      "priceTetri": 620,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-pasta-01",
+      "name": "მაკარონი 500გრ",
+      "description": "ხორბლის მაკარონი 500 გრამი.",
+      "priceTetri": 290,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-flour-01",
+      "name": "ხორბლის ფქვილი 1კგ",
+      "description": "უმაღლესი ხარისხის ხორბლის ფქვილი 1 კილოგრამი.",
+      "priceTetri": 260,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-sugar-01",
+      "name": "შაქარი 1კგ",
+      "description": "თეთრი შაქარი 1 კილოგრამი.",
+      "priceTetri": 310,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-salt-01",
+      "name": "მარილი 1კგ",
+      "description": "სამზარეულოს მარილი 1 კილოგრამი.",
+      "priceTetri": 150,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-sunflower-oil-01",
+      "name": "მზესუმზირის ზეთი 1ლ",
+      "description": "მზესუმზირის ზეთი 1 ლიტრი.",
+      "priceTetri": 690,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-tomatoes-01",
+      "name": "პომიდორი 1კგ",
+      "description": "ახალი პომიდორი, 1 კილოგრამი.",
+      "priceTetri": 420,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-cucumbers-01",
+      "name": "კიტრი 1კგ",
+      "description": "ახალი კიტრი, 1 კილოგრამი.",
+      "priceTetri": 350,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-potatoes-01",
+      "name": "კარტოფილი 1კგ",
+      "description": "კარტოფილი, 1 კილოგრამი.",
+      "priceTetri": 220,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-onions-01",
+      "name": "ხახვი 1კგ",
+      "description": "ხახვი, 1 კილოგრამი.",
+      "priceTetri": 190,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-chicken-01",
+      "name": "ქათმის ფილე 1კგ",
+      "description": "ქათმის ფილე, 1 კილოგრამი.",
+      "priceTetri": 1450,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-trout-01",
+      "name": "კალმახი 1კგ",
+      "description": "მტკნარი წყლის კალმახი, 1 კილოგრამი.",
+      "priceTetri": 1890,
+      "category": "grocery",
+      "inStock": false
+    },
+    {
+      "sku": "grc-matzoni-01",
+      "name": "მაწონი 900გრ",
+      "description": "მაწონი 900 გრამიან ჭურჭელში.",
+      "priceTetri": 540,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-khachapuri-imeruli",
+      "name": "იმერული ხაჭაპური",
+      "description": "იმერული ხაჭაპური, ერთი ცალი.",
+      "priceTetri": 380,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-churchkhela-01",
+      "name": "ჩურჩხელა",
+      "description": "ჩურჩხელა ნიგვზით, ერთი ცალი.",
+      "priceTetri": 250,
+      "category": "grocery",
+      "inStock": false
+    },
+    {
+      "sku": "grc-tkemali-01",
+      "name": "ტყემალი 500გრ",
+      "description": "ტყემლის საწებელი 500 გრამი.",
+      "priceTetri": 480,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-ajika-01",
+      "name": "აჯიკა 200გრ",
+      "description": "ცხარე აჯიკა 200 გრამი.",
+      "priceTetri": 390,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-coffee-01",
+      "name": "ყავა 250გრ",
+      "description": "დაფქული ყავა 250 გრამი.",
+      "priceTetri": 1120,
+      "category": "grocery",
+      "inStock": true
+    },
+    {
+      "sku": "grc-orange-juice-01",
+      "name": "ფორთოხლის წვენი 1ლ",
+      "description": "ფორთოხლის წვენი 1 ლიტრი.",
+      "priceTetri": 590,
+      "category": "grocery",
+      "inStock": false
+    },
+    {
+      "sku": "grc-mineral-water-01",
+      "name": "მინერალური წყალი 1.5ლ",
+      "description": "მინერალური წყალი 1.5 ლიტრი.",
+      "priceTetri": 130,
+      "category": "grocery",
+      "inStock": true
+    }
+  ]
+}

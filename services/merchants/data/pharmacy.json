@@ -1,0 +1,247 @@
+{
+  "merchantId": "kutaisi-pharmacy",
+  "currency": "GEL",
+  "source": "mock",
+  "products": [
+    {
+      "sku": "phr-paracetamol-500",
+      "name": "პარაცეტამოლი 500მგ",
+      "description": "ტაბლეტები 500მგ დოზით, შეფუთვაში 20 ცალი.",
+      "priceTetri": 340,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-bp-monitor",
+      "name": "წნევის აპარატი",
+      "description": "ავტომატური მკლავის წნევის საზომი ციფრული ეკრანით.",
+      "priceTetri": 7900,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-vitd-1000",
+      "name": "ვიტამინი D3",
+      "description": "D3 ვიტამინის კაფსულები, შეფუთვაში 60 ცალი.",
+      "priceTetri": 850,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-ibuprofen-400",
+      "name": "იბუპროფენი 400მგ",
+      "description": "ტაბლეტები 400მგ დოზით, შეფუთვაში 20 ცალი.",
+      "priceTetri": 420,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-aspirin-500",
+      "name": "ასპირინი 500მგ",
+      "description": "ტაბლეტები 500მგ დოზით, შეფუთვაში 20 ცალი.",
+      "priceTetri": 280,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-amoxicillin-500",
+      "name": "ამოქსიცილინი 500მგ",
+      "description": "კაფსულები 500მგ დოზით, რეცეპტით გასაცემი პრეპარატი.",
+      "priceTetri": 1250,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-omeprazole-20",
+      "name": "ომეპრაზოლი 20მგ",
+      "description": "კაფსულები 20მგ დოზით, შეფუთვაში 28 ცალი.",
+      "priceTetri": 690,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-loratadine-10",
+      "name": "ლორატადინი 10მგ",
+      "description": "ტაბლეტები 10მგ დოზით, შეფუთვაში 10 ცალი.",
+      "priceTetri": 540,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-thermometer-digital",
+      "name": "ციფრული თერმომეტრი",
+      "description": "ციფრული თერმომეტრი სხეულის ტემპერატურის საზომად.",
+      "priceTetri": 1650,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-pulse-oximeter",
+      "name": "პულსოქსიმეტრი",
+      "description": "თითის პულსოქსიმეტრი ფერადი ეკრანით.",
+      "priceTetri": 5900,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-glucometer-kit",
+      "name": "გლუკომეტრი კომპლექტი",
+      "description": "გლუკომეტრი 10 ტესტ-ზოლით და ლანცეტებით.",
+      "priceTetri": 8900,
+      "category": "pharmacy",
+      "inStock": false
+    },
+    {
+      "sku": "phr-test-strips-50",
+      "name": "ტესტ-ზოლები 50 ცალი",
+      "description": "50 ტესტ-ზოლი სისხლში შაქრის გაზომვისთვის.",
+      "priceTetri": 3200,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-mask-surgical-50",
+      "name": "ქირურგიული ნიღაბი 50 ცალი",
+      "description": "ერთჯერადი ქირურგიული ნიღაბი, შეფუთვაში 50 ცალი.",
+      "priceTetri": 950,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-antiseptic-500ml",
+      "name": "ანტისეპტიკი 500მლ",
+      "description": "სპირტიანი ანტისეპტიკური ხსნარი 500მლ ბოთლში.",
+      "priceTetri": 780,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-bandage-elastic",
+      "name": "ელასტიური ბინტი",
+      "description": "ელასტიური ბინტი 10სმ სიგანით.",
+      "priceTetri": 350,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-plasters-20",
+      "name": "პლასტირი 20 ცალი",
+      "description": "სამკურნალო პლასტირი, შეფუთვაში 20 ცალი.",
+      "priceTetri": 290,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-iodine-25ml",
+      "name": "იოდი 25მლ",
+      "description": "იოდის ხსნარი 25მლ ბოთლში.",
+      "priceTetri": 310,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-hydrogen-peroxide",
+      "name": "წყალბადის ზეჟანგი 100მლ",
+      "description": "წყალბადის ზეჟანგის 3% ხსნარი 100მლ ბოთლში.",
+      "priceTetri": 240,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-vitc-500",
+      "name": "ვიტამინი C 500მგ",
+      "description": "C ვიტამინის ტაბლეტები 500მგ დოზით.",
+      "priceTetri": 620,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-magnesium-b6",
+      "name": "მაგნიუმი B6",
+      "description": "მაგნიუმისა და B6 ვიტამინის ტაბლეტები.",
+      "priceTetri": 1180,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-omega3-60",
+      "name": "ომეგა-3 60 კაფსულა",
+      "description": "ომეგა-3 თევზის ზეთის კაფსულები, შეფუთვაში 60 ცალი.",
+      "priceTetri": 2450,
+      "category": "pharmacy",
+      "inStock": false
+    },
+    {
+      "sku": "phr-iron-folate",
+      "name": "რკინა ფოლატით",
+      "description": "რკინისა და ფოლიუმის მჟავის ტაბლეტები.",
+      "priceTetri": 960,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-probiotic-30",
+      "name": "პრობიოტიკი 30 კაფსულა",
+      "description": "პრობიოტიკური კაფსულები, შეფუთვაში 30 ცალი.",
+      "priceTetri": 1980,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-nasal-spray-sea",
+      "name": "ზღვის წყლის სპრეი",
+      "description": "ზღვის წყლის სპრეი ცხვირის ღრუსთვის, 30მლ.",
+      "priceTetri": 730,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-cough-syrup",
+      "name": "ხველის სიროფი",
+      "description": "ხველის სიროფი 100მლ ბოთლში.",
+      "priceTetri": 890,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-throat-lozenges",
+      "name": "ყელის საწუწნი 24 ცალი",
+      "description": "ყელის საწუწნი კამფეტები, შეფუთვაში 24 ცალი.",
+      "priceTetri": 480,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-eye-drops",
+      "name": "თვალის წვეთები",
+      "description": "თვალის წვეთები 10მლ ფლაკონში.",
+      "priceTetri": 560,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-sunscreen-50",
+      "name": "მზის დამცავი კრემი SPF 50",
+      "description": "მზის დამცავი კრემი SPF 50, 50მლ ტუბში.",
+      "priceTetri": 2290,
+      "category": "pharmacy",
+      "inStock": false
+    },
+    {
+      "sku": "phr-hand-cream",
+      "name": "ხელის კრემი 75მლ",
+      "description": "ხელის დამატენიანებელი კრემი 75მლ ტუბში.",
+      "priceTetri": 640,
+      "category": "pharmacy",
+      "inStock": true
+    },
+    {
+      "sku": "phr-baby-diapers-m",
+      "name": "საფენები M 30 ცალი",
+      "description": "ბავშვის ერთჯერადი საფენები M ზომით, შეფუთვაში 30 ცალი.",
+      "priceTetri": 3450,
+      "category": "pharmacy",
+      "inStock": true
+    }
+  ]
+}
