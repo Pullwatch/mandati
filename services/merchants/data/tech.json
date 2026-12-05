@@ -1,0 +1,247 @@
+{
+  "merchantId": "kutaisi-market",
+  "currency": "GEL",
+  "source": "mock",
+  "products": [
+    {
+      "sku": "mkt-phone-redmi-a3",
+      "name": "სმარტფონი Redmi A3 64GB",
+      "description": "სმარტფონი 6.7 ინჩის ეკრანით და 64GB მეხსიერებით.",
+      "priceTetri": 29900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-phone-samsung-a15",
+      "name": "სმარტფონი Samsung Galaxy A15",
+      "description": "სმარტფონი 6.5 ინჩის AMOLED ეკრანით და 128GB მეხსიერებით.",
+      "priceTetri": 54900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-tablet-lenovo-m10",
+      "name": "პლანშეტი Lenovo Tab M10",
+      "description": "პლანშეტი 10.1 ინჩის ეკრანით და 64GB მეხსიერებით.",
+      "priceTetri": 47500,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-laptop-asus-15",
+      "name": "ლეპტოპი Asus VivoBook 15",
+      "description": "ლეპტოპი 15.6 ინჩის ეკრანით და 8GB ოპერატიული მეხსიერებით.",
+      "priceTetri": 179900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-laptop-hp-250",
+      "name": "ლეპტოპი HP 250 G10",
+      "description": "ლეპტოპი 15.6 ინჩის ეკრანით და 256GB SSD დისკით.",
+      "priceTetri": 149900,
+      "category": "electronics",
+      "inStock": false
+    },
+    {
+      "sku": "mkt-monitor-24",
+      "name": "მონიტორი 24 ინჩი",
+      "description": "მონიტორი 24 ინჩის დიაგონალით და Full HD გარჩევადობით.",
+      "priceTetri": 28900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-keyboard-wireless",
+      "name": "უსადენო კლავიატურა",
+      "description": "უსადენო კლავიატურა ციფრული ბლოკით.",
+      "priceTetri": 4900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-mouse-wireless",
+      "name": "უსადენო მაუსი",
+      "description": "უსადენო ოპტიკური მაუსი 1600 DPI სენსორით.",
+      "priceTetri": 2900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-headphones-bt",
+      "name": "უკაბელო ყურსასმენები",
+      "description": "ყურსასმენები Bluetooth 5.3 კავშირით.",
+      "priceTetri": 7900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-earbuds",
+      "name": "ყურში ჩასამაგრებელი ყურსასმენები",
+      "description": "ყურში ჩასამაგრებელი ყურსასმენები დატენვის ყუთით.",
+      "priceTetri": 5900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-speaker-bt",
+      "name": "უკაბელო დინამიკი",
+      "description": "პორტატული დინამიკი Bluetooth კავშირით.",
+      "priceTetri": 8900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-powerbank-10000",
+      "name": "პაუერ-ბენკი 10000mAh",
+      "description": "პაუერ-ბენკი 10000mAh ტევადობით და USB-C პორტით.",
+      "priceTetri": 4900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-charger-65w",
+      "name": "დამტენი 65W",
+      "description": "სწრაფი დამტენი 65W სიმძლავრით.",
+      "priceTetri": 5900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-cable-usbc-2m",
+      "name": "USB-C კაბელი 2მ",
+      "description": "USB-C კაბელი 2 მეტრი სიგრძით.",
+      "priceTetri": 1500,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-hdmi-cable-2m",
+      "name": "HDMI კაბელი 2მ",
+      "description": "HDMI კაბელი 2 მეტრი სიგრძით.",
+      "priceTetri": 1800,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-usb-flash-64",
+      "name": "USB ფლეშ-დრაივი 64GB",
+      "description": "USB ფლეშ-დრაივი 64GB ტევადობით.",
+      "priceTetri": 2900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-ssd-512",
+      "name": "SSD 512GB",
+      "description": "SSD დისკი 512GB ტევადობით და SATA ინტერფეისით.",
+      "priceTetri": 16900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-router-wifi6",
+      "name": "Wi-Fi 6 როუტერი",
+      "description": "Wi-Fi 6 როუტერი ორი ანტენით.",
+      "priceTetri": 11900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-smartwatch",
+      "name": "სმარტსაათი",
+      "description": "სმარტსაათი გულისცემის მრიცხველით.",
+      "priceTetri": 12900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-tv-32",
+      "name": "ტელევიზორი 32 ინჩი",
+      "description": "ტელევიზორი 32 ინჩის ეკრანით და HD გარჩევადობით.",
+      "priceTetri": 39900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-tv-43-4k",
+      "name": "ტელევიზორი 43 ინჩი 4K",
+      "description": "ტელევიზორი 43 ინჩის ეკრანით და 4K გარჩევადობით.",
+      "priceTetri": 74900,
+      "category": "electronics",
+      "inStock": false
+    },
+    {
+      "sku": "mkt-printer-hp",
+      "name": "პრინტერი HP DeskJet",
+      "description": "მრავალფუნქციური პრინტერი სკანერით.",
+      "priceTetri": 18900,
+      "category": "electronics",
+      "inStock": false
+    },
+    {
+      "sku": "mkt-webcam-hd",
+      "name": "ვებკამერა HD",
+      "description": "ვებკამერა HD გარჩევადობით და ჩაშენებული მიკროფონით.",
+      "priceTetri": 5900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-mic-usb",
+      "name": "USB მიკროფონი",
+      "description": "USB მიკროფონი კონდენსატორული კაფსულით.",
+      "priceTetri": 8900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-tripod-phone",
+      "name": "შტატივი ტელეფონისთვის",
+      "description": "შტატივი ტელეფონისთვის, სიმაღლის რეგულირებით.",
+      "priceTetri": 2900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-lamp-led-12w",
+      "name": "LED ნათურა 12W",
+      "description": "LED ნათურა 12W სიმძლავრით და E27 ცოკოლით.",
+      "priceTetri": 1200,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-smart-plug",
+      "name": "ჭკვიანი შტეფსელი",
+      "description": "ჭკვიანი შტეფსელი Wi-Fi კავშირით.",
+      "priceTetri": 3500,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-vacuum-cleaner",
+      "name": "მტვერსასრუტი",
+      "description": "მტვერსასრუტი 1600W სიმძლავრით და კონტეინერით.",
+      "priceTetri": 21900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-kettle-electric",
+      "name": "ელექტრო ჩაიდანი 1.7ლ",
+      "description": "ელექტრო ჩაიდანი 1.7 ლიტრი ტევადობით.",
+      "priceTetri": 6900,
+      "category": "electronics",
+      "inStock": true
+    },
+    {
+      "sku": "mkt-coffee-machine",
+      "name": "ყავის აპარატი",
+      "description": "ყავის აპარატი ესპრესო ტიპის, 15 ბარი წნევით.",
+      "priceTetri": 24900,
+      "category": "electronics",
+      "inStock": true
+    }
+  ]
+}
