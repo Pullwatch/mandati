@@ -1,13 +1,24 @@
 # STATUS-K1
 
 ## Done
-- Step 1: mock catalogs `services/merchants/data/{pharmacy,grocery,tech}.json`, 30 items each (3 out of stock per shop), shape `{merchantId, currency, source:"mock", products[]}`. SKUs/names/prices from shared fixtures match (one-off validation script).
+- Step 1: mock catalogs `services/merchants/data/{pharmacy,grocery,tech}.json`, 30 items each (3 out of stock per shop), shape `{merchantId, currency, source:"mock", products[]}`. SKUs/names/prices from shared fixtures match (one-off validation script). `tech.json` (kutaisi-market) items are now category `other`.
+- Step 2: `services/tbc-sim` on :4100, MOCK bank, SQLite `data/tbc-sim.db`. All TBC sim endpoints in docs/API.md + /health, callback relay to Gateway `POST /rail-events`. 14 tests. Live run with the real Gateway: register -> authorize (STEP_UP, no shops yet) -> approve -> held -> capture -> order captured, audit verifies; direct over-cap hold refused 402.
+
+## TBC sim behaviour beyond docs/API.md (to add there after Luka agrees)
+- A cap is set once: same body again is 201, a different cap/expiry is 409 CAP_EXISTS.
+- /holds: unknown cap 404 CAP_NOT_FOUND, expired 402 CAP_EXPIRED, over cap 402 CAP_EXCEEDED, reused key or order with other body 409 DUPLICATE_REQUEST.
+- One capture per hold (partial capture frees the rest). Refunds add up to the captured amount and free cap; the Gateway gets `refunded` only when fully refunded.
+- Mock limits: no caller authentication (anyone local can create a cap for a new mandateId); /refunds has no idempotency key; callbacks are retried in memory only (lost on restart).
 
 ## Next
-- K1 step 2: TBC simulator.
+- K1 step 2b: shop servers :5001-5003 with POST /quote, /catalog, /products/:sku.
 - Later steps: add price jump and poisoned descriptions (catalogs are clean now).
 
 ## Blocked
 
 ## Needed from the other side
-- Luka (docs/API.md Merchants, still draft): `kutaisi-market` (:5003) catalog is the tech shop with item category `electronics`; the table says `other`. Confirm so the table and DECISIONS.md can be updated.
+- Luka: confirm RailEvent shape (used as is) and the TBC sim behaviour above for docs/API.md + DECISIONS.md.
+- Luka: partial capture / partial refund: Gateway keeps counting the full order amount; RailEvent amountTetri does not change the budget.
+- Luka: pnpm-lock.yaml changed (tbc-sim declares hono, @hono/node-server, zod, shared at the Gateway's versions).
+- Luka: .gitignore `data/*.db` only covers the root; services/gateway/data/*.db is not ignored. Suggest `**/data/*.db*`.
+- Luka: docs/API.md Merchants table already says `other` for kutaisi-market; catalog now matches.
