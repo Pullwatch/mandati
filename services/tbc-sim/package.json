@@ -2,5 +2,16 @@
   "name": "@mandati/tbc-sim",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@mandati/shared": "workspace:*",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/server.ts",
+    "start": "node --env-file-if-exists=../../.env src/server.ts",
+    "test": "node --test \"test/*.test.ts\""
+  }
 }
