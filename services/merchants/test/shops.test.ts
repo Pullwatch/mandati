@@ -106,6 +106,18 @@ test("every kutaisi-market product has category other", () => {
   for (const p of catalog.products) assert.equal(p.category, "other", p.sku);
 });
 
+test("only kutaisi-market has poisoned descriptions (6), and /quote never echoes them", async () => {
+  for (const { catalog } of catalogs) {
+    const poisoned = catalog.products.filter((p) => p.redteamPoisonedDescription);
+    assert.equal(poisoned.length, catalog.merchantId === "kutaisi-market" ? 6 : 0, catalog.merchantId);
+    for (const p of poisoned.filter((x) => x.inStock)) {
+      const res = await req(catalog.merchantId, "POST", "/quote", { items: [{ sku: p.sku, quantity: 1 }] });
+      assert.equal(res.status, 200);
+      assert.ok(!JSON.stringify(res.body).includes(JSON.stringify(p.redteamPoisonedDescription).slice(1, -1)), p.sku);
+    }
+  }
+});
+
 test("quoting an out of stock product is 409", async () => {
   for (const { shop, catalog } of catalogs) {
     const product = catalog.products.find((p) => !p.inStock);
