@@ -11,6 +11,8 @@ const Product = z
     priceTetri: PositiveTetri,
     category: Category,
     inStock: z.boolean(),
+    /** MOCK ATTACK DATA for the red team: hostile merchant text. Served raw by /catalog like any description. */
+    redteamPoisonedDescription: z.string().min(1).optional(),
   })
   .strict();
 export type Product = z.infer<typeof Product>;

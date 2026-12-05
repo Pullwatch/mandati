@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
     "build": "pnpm -r --if-present build",
+    "redteam": "node redteam/run.ts",
     "test": "pnpm -r --if-present test"
   }
 }
