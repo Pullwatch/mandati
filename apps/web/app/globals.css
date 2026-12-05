@@ -1,0 +1,31 @@
+/* Tokens only. Wallet styles are in app/(wallet)/wallet.css so /control stays independent. */
+:root {
+  --mist: #edf1f0;
+  --sheet: #ffffff;
+  --ink: #12252f;
+  --ink-2: #4d606a;
+  --line: #d3dcda;
+  --wine: #6b1e42;
+  --wine-deep: #4f1531;
+  --wine-wash: #f5ebf0;
+  --vine: #1f6f54;
+  --vine-wash: #e2f0e9;
+  --amber: #9a6008;
+  --amber-fill: #e0a43a;
+  --amber-wash: #fbf0da;
+  --red: #a32a22;
+  --red-wash: #fbe9e7;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--mist);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}

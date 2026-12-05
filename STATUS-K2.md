@@ -12,3 +12,10 @@
 ## Needed from the other side
 - Luka: confirm the agent env names in docs/DECISIONS.md (H5); add them to .env.example if missing.
 - Luka: pnpm-lock.yaml changed (services/agent declares hono, @hono/node-server, zod, shared at the Gateway's versions).
+
+## Web lane (branch k2-web)
+- Done: apps/web on :3000, one mobile-first Next.js PWA (manifest, service worker, icons), Georgian UI with English fallbacks. Screens: mandate (browser Ed25519 signing -> POST /mandates), shop (agent POST /runs + polling), approvals and receipts (bank hold, Solana explorer link, audit verify), revoke. Typed client with Zod parsing; labelled MOCK mode when a service is down; 11 tests, build passes.
+- Checked in a browser against the real Gateway + tbc-sim + shops: register, ALLOW/STEP_UP/BLOCK receipts, audit verify, revoke. Agent not running there, so Shop was checked in mock only. Solana links not checked live (adapter not running). Android install not tried on a device.
+- The browser calls /api/<service>/... on :3000 and the app forwards (Gateway has no CORS). Allow-list: no payments/authorize, approval decide or rail-events.
+- Next: live run with the agent :4500; Android check (adb reverse tcp:3000 tcp:3000, since signing and install need localhost or HTTPS); native-speaker proofread of Georgian.
+- Needed from the other side: .env.example (optional) NEXT_PUBLIC_GATEWAY_URL, NEXT_PUBLIC_AGENT_URL, NEXT_PUBLIC_TBC_URL, NEXT_PUBLIC_SOLANA_URL (defaults localhost 4000/4500/4100/4300) + a DECISIONS.md line; pnpm-lock.yaml changed (next, react, react-dom; typescript ~5.6.3 because 5.9 fails to type-check packages/shared); app/control inherits only the root layout (fonts, color tokens).

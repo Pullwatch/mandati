@@ -1,0 +1,91 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { formatGel } from "@mandati/shared";
+import { loadMandate, loadRun, startRun } from "../../../lib/actions.ts";
+import { ServiceError } from "../../../lib/api.ts";
+import type { RunStatus } from "../../../lib/contracts.ts";
+import type { Session } from "../../../lib/session.ts";
+import { UI, t } from "../../../lib/text.ts";
+import { usePoll, useSession } from "../../../components/hooks.ts";
+import { RunView } from "../../../components/RunView.tsx";
+import { Failure, Loading, Notice } from "../../../components/ui.tsx";
+
+export default function ShopPage() {
+  const session = useSession();
+  if (session === undefined) return <Loading />;
+  if (session === null) {
+    return (
+      <div className="column">
+        <h1>{t(UI.shopHeading)}</h1>
+        <p className="lead">{t(UI.needMandate)}</p>
+        <Link href="/" className="btn btn-primary">{t(UI.makeMandate)}</Link>
+      </div>
+    );
+  }
+  return <Shop key={session.signed.mandate.id} session={session} />;
+}
+
+function Shop({ session }: { session: Session }) {
+  const [text, setText] = useState(session.run?.request ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [finished, setFinished] = useState<string | null>(null);
+  const mandate = usePoll(`mandate:${session.signed.mandate.id}:${session.revokedAt}`, () => loadMandate(session), 5000);
+
+  const run = session.run;
+  // A mock approval changes the session, so it is part of the key.
+  const answer = session.mockRuns.find((r) => r.runId === run?.runId)?.approval ?? "";
+  const polled = usePoll<RunStatus | null>(
+    run ? `run:${run.runId}:${answer}` : null,
+    async () => {
+      const status = await loadRun(session);
+      if (status && (status.status === "done" || status.status === "failed")) setFinished(status.runId);
+      return status;
+    },
+    run && finished === run.runId ? null : 1500,
+  );
+
+  const inactive = mandate.data !== undefined && mandate.data.status !== "active";
+  const gone = polled.error instanceof ServiceError && polled.error.status === 404;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await startRun(session, text.trim());
+      setFinished(null);
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="split">
+      <div className="intro">
+        <h1>{t(UI.shopHeading)}</h1>
+        <p className="lead">{t(UI.shopLead)}</p>
+        {mandate.data ? <p className="balance"><span>{t(UI.left)}</span><b>{formatGel(mandate.data.remainingBudgetTetri)}</b></p> : null}
+      </div>
+
+      <div className="stack">
+        {inactive ? <Notice tone="no">{t(UI.needActive)}</Notice> : null}
+        <form className="composer" onSubmit={submit}>
+          <label htmlFor="request" className="sr-only">{t(UI.requestLabel)}</label>
+          <textarea id="request" rows={4} maxLength={1000} value={text} placeholder={t(UI.requestExample)} onChange={(e) => setText(e.target.value)} />
+          <div className="row between">
+            <button type="button" className="btn btn-link" onClick={() => setText(t(UI.requestExample))}>{t(UI.useExample)}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || inactive || !text.trim()}>{busy ? t(UI.sending) : t(UI.send)}</button>
+          </div>
+        </form>
+        <Failure error={error} />
+        {gone ? <Notice tone="wait">{t(UI.runLost)}</Notice> : <Failure error={polled.error} />}
+        {polled.data ? <RunView session={session} run={polled.data} /> : run && !polled.error ? <Loading /> : null}
+      </div>
+    </div>
+  );
+}
