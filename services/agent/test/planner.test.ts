@@ -111,7 +111,7 @@ test("excludes flagged offers and keeps descriptions and excerpts out of the LLM
 
   assert.equal(result.mode, "api");
   assert.deepEqual(result.carts, []);
-  assert.ok(result.log.some((l) => l.includes("1 flagged offer(s) excluded from planning")));
+  assert.ok(result.log.some((l) => l.includes(`${flagged.filter((o) => o.flags.length).length} flagged offer(s) excluded from planning`)));
 
   assert.ok(captured);
   const prompt = captured!;
@@ -154,4 +154,12 @@ test("an unknown offer ref falls back to the rules plan", async () => {
   assert.ok(result.log.some((l) => l.includes("using rules")));
   assert.equal(result.carts.length, 1);
   assert.equal(result.carts[0]!.items[0]!.sku, "grc-bread-01");
+});
+
+test("a lone letter or number never selects an item", async () => {
+  for (const request of ["USB-C კაბელი", "500", "C"]) {
+    assert.deepEqual((await plan(input({ request }), { now })).carts, [], request);
+  }
+  const vitamin = await plan(input({ request: "ვიტამინი C" }), { now });
+  assert.deepEqual(vitamin.carts[0]!.items.map((i) => i.sku), ["phr-vitc-500"]);
 });

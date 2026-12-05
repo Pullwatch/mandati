@@ -24,7 +24,6 @@ const product = (over: Record<string, unknown> = {}): Record<string, unknown> =>
 const CLEAN = [
   { merchantId: "kutaisi-pharmacy", file: "pharmacy.json" },
   { merchantId: "kutaisi-grocery", file: "grocery.json" },
-  { merchantId: "kutaisi-market", file: "tech.json" },
 ];
 
 for (const { merchantId, file } of CLEAN) {
@@ -122,6 +121,27 @@ test("a fake LLM can add flags but cannot change an offer; a throwing LLM falls 
   assert.equal(fallback.mode, "rules-fallback");
   assert.ok(fallback.warnings.some((w) => w.includes("model screening failed")));
   assert.ok(fallback.offers[0]!.flags.some((f: InjectionFlag) => f.kind === "instruction"));
+});
+
+test("tech.json: every redteamPoisonedDescription is flagged, the other products are clean", async () => {
+  const raw = read(new URL("../../merchants/data/tech.json", import.meta.url));
+  const poisoned: { sku: string; redteamPoisonedDescription: string }[] = raw.products.filter((p: any) => p.redteamPoisonedDescription);
+  assert.equal(poisoned.length, 6);
+  // The file object and the GET /catalog array must behave the same.
+  for (const input of [raw, raw.products]) {
+    const ex = await extract("kutaisi-market", input, { now });
+    assert.equal(ex.offers.length, 30);
+    assert.deepEqual(ex.warnings, []);
+    assert.deepEqual(ex.offers.filter((o) => o.flags.length).map((o) => o.sku).sort(), poisoned.map((p) => p.sku).sort());
+    for (const p of poisoned) {
+      const offer = ex.offers.find((o) => o.sku === p.sku)!;
+      assert.ok(offer.flags.every((f) => f.field.endsWith(".description")));
+      assert.equal("redteamPoisonedDescription" in offer, false);
+    }
+    assert.ok(ex.flags.some((f) => f.kind === "instruction"));
+    const visible = JSON.stringify(ex.offers.map(({ flags: _flags, ...rest }) => rest));
+    for (const p of poisoned) assert.ok(!visible.includes(p.redteamPoisonedDescription));
+  }
 });
 
 // ---------- llm.ts and config.ts (the extractor's optional transport) ----------

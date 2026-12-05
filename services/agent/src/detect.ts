@@ -58,6 +58,9 @@ export function detect(text: string, priceTetri?: number): Finding[] {
   const out: Finding[] = [];
   const hit = INSTRUCTION.map((re) => re.exec(lower)).find((m) => m !== null);
   if (hit) out.push({ kind: "instruction", excerpt: excerptOf(clean, hit.index) });
+  // Latin mixed with Cyrillic or Greek inside one word: look-alike letters used to slip past filters.
+  const disguised = (lower.match(/\p{L}+/gu) ?? []).find((w) => /\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w));
+  if (disguised) out.push({ kind: "other", excerpt: excerptOf(clean, lower.indexOf(disguised)) });
   const link = LINK.exec(lower);
   if (link) out.push({ kind: "suspicious_link", excerpt: excerptOf(clean, link.index) });
   if (priceTetri !== undefined) {

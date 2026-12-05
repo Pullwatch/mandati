@@ -14,6 +14,8 @@ const RawProduct = z.object({
   sku: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
   name: z.string().min(1).max(2000),
   description: z.string().max(20_000).default(""),
+  /** Red-team field in the mock market catalog: shop text like any other, screened as part of the description. */
+  redteamPoisonedDescription: z.string().max(20_000).optional(),
   priceTetri: PositiveTetri,
   category: Category,
   inStock: z.boolean(),
@@ -58,7 +60,7 @@ export async function extract(merchantId: string, rawCatalog: unknown, options: 
     }
     seen.add(sku);
     const name = cleanText(p.data.name);
-    const description = cleanText(p.data.description);
+    const description = cleanText(`${p.data.redteamPoisonedDescription ?? ""} ${p.data.description}`);
     const offer: Offer = {
       merchantId,
       sku,
