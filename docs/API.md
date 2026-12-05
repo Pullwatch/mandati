@@ -109,7 +109,13 @@ This is lock #2: the Anchor program `mandate_vault` enforces the budget on-chain
 | POST | `/payments` | `{ orderId, mandateId, merchantId, amountTetri }` | `{ signature, status: "captured" }`, or `422 { error: { code: "VAULT_REJECTED", details: { programError } } }` |
 | POST | `/vaults/:mandateId/revoke` | `{}` | `{ signature }` |
 
-DEVGEL token: 1 token unit = 1 tetri (mint decimals 2). Merchant wallets are resolved from `MERCHANT_KEYS_DIR` by `merchantId`.
+DEVGEL token: 1 token unit = 1 tetri (mint decimals 2).
+
+On-chain rules (`programs/mandate_vault`, program id `7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp`, not yet deployed):
+- `create_vault(args)`: the owner deposits exactly `budget` DEVGEL into a vault PDA `["vault", mandateHash]`. `args` = `{ mandate_hash: [u8;32], mandate_id (≤32 bytes), budget, step_up_above, expires_at (unix s), agent, approver, merchants: Pubkey[1..8] }`.
+- `pay(order_id, amount)`: signed by `agent`. Refused if revoked, expired, over budget, or the destination token account's owner is not in `merchants`. If `amount > step_up_above`, `approver` must co-sign (the Gateway's key, used only after Telegram approval). It creates a receipt PDA `["receipt", vault, order_id]`, so an order can never be paid twice.
+- `revoke()`: signed by the owner. Refunds the rest and blocks further payments.
+- These hold even when the Gateway is bypassed and the agent key is used directly. Merchant wallets are resolved from `MERCHANT_KEYS_DIR` by `merchantId`.
 
 ## Approver bot: `:4600` (L1)
 
