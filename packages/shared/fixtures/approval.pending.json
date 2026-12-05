@@ -1,0 +1,18 @@
+{
+  "id": "apr_pharmacydemo001",
+  "orderId": "ord_pharmacydemo001",
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "merchantId": "kutaisi-pharmacy",
+  "amountTetri": 9430,
+  "reasons": [
+    {
+      "code": "ABOVE_STEP_UP_THRESHOLD",
+      "ruleId": "R-STEPUP",
+      "message": "94.30 ₾ > 80.00 ₾ approval threshold"
+    }
+  ],
+  "channel": "telegram",
+  "status": "pending",
+  "createdAt": "2026-12-05T09:21:00.000Z",
+  "expiresAt": "2026-12-05T09:36:00.000Z"
+}

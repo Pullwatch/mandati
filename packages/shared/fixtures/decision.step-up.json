@@ -1,0 +1,16 @@
+{
+  "decision": "STEP_UP",
+  "reasons": [
+    {
+      "code": "ABOVE_STEP_UP_THRESHOLD",
+      "ruleId": "R-STEPUP",
+      "message": "94.30 ₾ > 80.00 ₾ approval threshold"
+    }
+  ],
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "orderId": "ord_pharmacydemo001",
+  "approvalId": "apr_pharmacydemo001",
+  "amountTetri": 9430,
+  "remainingBudgetTetri": 19060,
+  "evaluatedAt": "2026-12-05T09:21:00.000Z"
+}

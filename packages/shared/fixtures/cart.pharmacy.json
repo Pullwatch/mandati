@@ -1,0 +1,34 @@
+{
+  "id": "cart_pharmacydemo001",
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "merchantId": "kutaisi-pharmacy",
+  "currency": "GEL",
+  "items": [
+    {
+      "sku": "phr-paracetamol-500",
+      "name": "პარაცეტამოლი 500მგ",
+      "category": "pharmacy",
+      "quantity": 2,
+      "unitPriceTetri": 340,
+      "lineTotalTetri": 680
+    },
+    {
+      "sku": "phr-bp-monitor",
+      "name": "წნევის აპარატი",
+      "category": "pharmacy",
+      "quantity": 1,
+      "unitPriceTetri": 7900,
+      "lineTotalTetri": 7900
+    },
+    {
+      "sku": "phr-vitd-1000",
+      "name": "ვიტამინი D3",
+      "category": "pharmacy",
+      "quantity": 1,
+      "unitPriceTetri": 850,
+      "lineTotalTetri": 850
+    }
+  ],
+  "totalTetri": 9430,
+  "createdAt": "2026-12-05T09:20:00.000Z"
+}

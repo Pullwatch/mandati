@@ -1,0 +1,32 @@
+{
+  "mandate": {
+    "id": "mnd_ninokutaisi2026demo",
+    "version": 1,
+    "principal": {
+      "displayName": "ნინო",
+      "locale": "ka"
+    },
+    "agentId": "mandati-agent-v1",
+    "currency": "GEL",
+    "budgetTetri": 250000,
+    "stepUpAboveTetri": 8000,
+    "allowedCategories": [
+      "pharmacy",
+      "grocery"
+    ],
+    "rails": [
+      "tbc",
+      "solana"
+    ],
+    "deliveryCity": "Kutaisi",
+    "note": "წამლები და საკვები დედისთვის",
+    "createdAt": "2026-12-05T09:00:00.000Z",
+    "expiresAt": "2026-12-12T09:00:00.000Z",
+    "nonce": "fixture-nonce-0001"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "publicKey": "qI/riONE9+7B0pEgWNoczHEuoQNIjlxvpoETEYAonfg=",
+    "value": "fTCXhNl6mXOfRXehylPxVvVPNedXVg04ti4zNuNh6zFx6A6f8pEmdnPSg9aUTRwepxE/GwtFFGkGG1NMtwe+AQ=="
+  }
+}

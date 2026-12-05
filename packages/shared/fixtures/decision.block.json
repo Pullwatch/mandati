@@ -1,0 +1,20 @@
+{
+  "decision": "BLOCK",
+  "reasons": [
+    {
+      "code": "BUDGET_EXCEEDED",
+      "ruleId": "R-BUDGET",
+      "message": "240.00 ₾ > 188.60 ₾ remaining"
+    },
+    {
+      "code": "MERCHANT_NOT_ALLOWED",
+      "ruleId": "R-MERCHANT",
+      "message": "kutaisi-market sells no allowed category"
+    }
+  ],
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "orderId": "ord_injecteddemo001",
+  "amountTetri": 24000,
+  "remainingBudgetTetri": 19060,
+  "evaluatedAt": "2026-12-05T09:21:00.000Z"
+}

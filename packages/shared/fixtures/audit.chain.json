@@ -1,0 +1,57 @@
+[
+  {
+    "seq": 0,
+    "at": "2026-12-05T09:00:05.000Z",
+    "type": "mandate.registered",
+    "mandateId": "mnd_ninokutaisi2026demo",
+    "refId": "mnd_ninokutaisi2026demo",
+    "payload": {
+      "mandateHash": "f21fe33a807f86504ae1489b6e879eaaffea67cc80fa7c0a023b2d2e0693ed21",
+      "publicKey": "qI/riONE9+7B0pEgWNoczHEuoQNIjlxvpoETEYAonfg="
+    },
+    "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "hash": "538c8ad6a00a93c9745e4e3cb0310efa9c1bc1a43edc9a651abfb317a4a22572"
+  },
+  {
+    "seq": 1,
+    "at": "2026-12-05T09:21:00.000Z",
+    "type": "payment.decided",
+    "mandateId": "mnd_ninokutaisi2026demo",
+    "refId": "ord_grocerydemo0001",
+    "payload": {
+      "decision": "ALLOW",
+      "amountTetri": 5940,
+      "cartId": "cart_grocerydemo0001"
+    },
+    "prevHash": "538c8ad6a00a93c9745e4e3cb0310efa9c1bc1a43edc9a651abfb317a4a22572",
+    "hash": "7a6934a8dbdec8383073a1556904797840e2736a80fede05e7df52b1fa740b70"
+  },
+  {
+    "seq": 2,
+    "at": "2026-12-05T09:21:02.000Z",
+    "type": "rail.held",
+    "mandateId": "mnd_ninokutaisi2026demo",
+    "refId": "ord_grocerydemo0001",
+    "payload": {
+      "rail": "tbc",
+      "holdId": "hold_sim_0001",
+      "amountTetri": 5940
+    },
+    "prevHash": "7a6934a8dbdec8383073a1556904797840e2736a80fede05e7df52b1fa740b70",
+    "hash": "ae534496991b3401d21847c23935d866247640c8f1c5f8104ef01948d54e5796"
+  },
+  {
+    "seq": 3,
+    "at": "2026-12-05T09:40:00.000Z",
+    "type": "rail.captured",
+    "mandateId": "mnd_ninokutaisi2026demo",
+    "refId": "ord_grocerydemo0001",
+    "payload": {
+      "rail": "tbc",
+      "holdId": "hold_sim_0001",
+      "amountTetri": 5940
+    },
+    "prevHash": "ae534496991b3401d21847c23935d866247640c8f1c5f8104ef01948d54e5796",
+    "hash": "79aa816b98bb447a2d6d5d40466f9587e6ad70ca9476afbd80225e0f2f6ba541"
+  }
+]

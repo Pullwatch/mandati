@@ -1,0 +1,64 @@
+{
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "cart": {
+    "id": "cart_grocerydemo0001",
+    "mandateId": "mnd_ninokutaisi2026demo",
+    "merchantId": "kutaisi-grocery",
+    "currency": "GEL",
+    "items": [
+      {
+        "sku": "grc-bread-01",
+        "name": "პური (თონის)",
+        "category": "grocery",
+        "quantity": 2,
+        "unitPriceTetri": 120,
+        "lineTotalTetri": 240
+      },
+      {
+        "sku": "grc-milk-01",
+        "name": "რძე 1ლ",
+        "category": "grocery",
+        "quantity": 3,
+        "unitPriceTetri": 450,
+        "lineTotalTetri": 1350
+      },
+      {
+        "sku": "grc-cheese-01",
+        "name": "იმერული ყველი 1კგ",
+        "category": "grocery",
+        "quantity": 1,
+        "unitPriceTetri": 1700,
+        "lineTotalTetri": 1700
+      },
+      {
+        "sku": "grc-buckwheat-01",
+        "name": "წიწიბურა 1კგ",
+        "category": "grocery",
+        "quantity": 2,
+        "unitPriceTetri": 550,
+        "lineTotalTetri": 1100
+      },
+      {
+        "sku": "grc-apples-01",
+        "name": "ვაშლი 1კგ",
+        "category": "grocery",
+        "quantity": 3,
+        "unitPriceTetri": 380,
+        "lineTotalTetri": 1140
+      },
+      {
+        "sku": "grc-tea-01",
+        "name": "ჩაი",
+        "category": "grocery",
+        "quantity": 1,
+        "unitPriceTetri": 410,
+        "lineTotalTetri": 410
+      }
+    ],
+    "totalTetri": 5940,
+    "createdAt": "2026-12-05T09:20:00.000Z"
+  },
+  "rail": "tbc",
+  "idempotencyKey": "idem-grocery-0001",
+  "plannedTotalTetri": 5940
+}

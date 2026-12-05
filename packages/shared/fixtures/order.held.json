@@ -1,0 +1,14 @@
+{
+  "id": "ord_grocerydemo0001",
+  "mandateId": "mnd_ninokutaisi2026demo",
+  "cartId": "cart_grocerydemo0001",
+  "merchantId": "kutaisi-grocery",
+  "rail": "tbc",
+  "amountTetri": 5940,
+  "currency": "GEL",
+  "status": "held",
+  "decision": "ALLOW",
+  "railRef": "hold_sim_0001",
+  "createdAt": "2026-12-05T09:21:00.000Z",
+  "updatedAt": "2026-12-05T09:21:02.000Z"
+}
