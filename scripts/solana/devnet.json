@@ -1,0 +1,14 @@
+{
+  "cluster": "devnet",
+  "programId": "7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp",
+  "devgelMint": "9Adg5xhAF4AuXQdn5UMu7DmUjaR9aXSzzwSj66H38ypK",
+  "devgelDecimals": 2,
+  "owner": { "wallet": "A6rD19a8dTXcXtDaHRmJFPxxkfB5RKf4YYU1dBiKERUv", "tokenAccount": "ApbSQrBG7pr74syn6gk446di2wkchEmdpZh7Fy9ZCqED", "note": "deployer key simulates Nino's wallet" },
+  "agent": "uFRrCqbHQPcLWnZfdo2jsy1TGVCwzM3GK479wb3xYGe",
+  "approver": "4icfPvSjLQG1g5wahYUmTgUjBfvnSQS4CWxWv99hgL1Q",
+  "merchants": {
+    "kutaisi-pharmacy": { "wallet": "EzQoHPA7gC4aPZgi4YAY8gXPhZKHNUBM9bffKev2YgJ1", "tokenAccount": "J1LPLMGJbwz2mycrjJMLN5kHmdAq7mg9YQUcbbQMk3yQ" },
+    "kutaisi-grocery": { "wallet": "B3j8zK1MZDrzrddzb9oDb75HZEuXyMQb3NFXZD8GGmVq", "tokenAccount": "B2ZzoE6AtZCiMW1dbCFgVJTiSJx2CVu9SirfKVbBEvoG" },
+    "kutaisi-market": { "wallet": "EF3gk6jvLLiGjCaUv4Et7xyuMDs7egAv36aMp8JGySvi", "tokenAccount": "CacfT64pSRfbnchMtDAf4nuz1ASwBAbdMpdjc6WGkv9F", "note": "adversarial shop, never in a vault's list" }
+  }
+}

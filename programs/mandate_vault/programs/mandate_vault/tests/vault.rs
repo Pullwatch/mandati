@@ -1,4 +1,6 @@
 //! LiteSVM tests for mandate_vault. Run: anchor build && cargo test (from programs/mandate_vault).
+//! Tests load the default SBPFv0 build. LiteSVM 0.10 cannot run the SBPFv3 build that devnet needs
+//! (target/sbpfv3-solana-solana), which is built from the same source by scripts/solana/setup-devnet.sh.
 //! Each test is an attack or a rule from the demo story; amounts are tetri (DEVGEL has 2 decimals).
 use {
     anchor_lang::{
@@ -155,7 +157,7 @@ fn pay_approved(env: &mut Env, merchant_token: Pubkey, order_id: &str, amount: u
 /// Fresh SVM with DEVGEL mint, funded owner, three merchant wallets. Vault NOT created yet.
 fn setup() -> Env {
     let mut svm = LiteSVM::new();
-    svm.add_program(mandate_vault::id(), include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/deploy/mandate_vault.so")))
+    svm.add_program(mandate_vault::id(), include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/sbpf-solana-solana/release/mandate_vault.so")))
         .unwrap();
     set_time(&mut svm, NOW);
     let (owner, agent, approver) = (Keypair::new(), Keypair::new(), Keypair::new());
