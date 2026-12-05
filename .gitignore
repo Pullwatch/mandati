@@ -1,0 +1,21 @@
+node_modules/
+.next/
+dist/
+.env
+.env.*
+!.env.example
+data/*.db
+.keys/
+*.keypair.json
+target/
+test-ledger/
+.DS_Store
+# local agent kit (never committed)
+.opencode/
+.claude/skills/
+.claude/agents/
+.claude/settings.local.json
+AGENTS.md
+MULTI_AGENT_GUIDE.md
+CLAUDE-addendum.md
+scripts/ds.ps1
