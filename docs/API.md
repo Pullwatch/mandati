@@ -115,9 +115,10 @@ DEVGEL token: 1 token unit = 1 tetri (mint decimals 2). Merchant wallets are res
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/notify` | `Approval` | `202 { delivered: true, channel: "telegram" }` |
+| POST | `/notify` | `Approval` | `202 { delivered: true, channel: "telegram" }`, or `502 TELEGRAM_FAILED` |
+| POST | `/dev/press` | `{ approvalId, approve: boolean }` | `{ outcome, text }`. **Mock mode only** (no `TELEGRAM_BOT_TOKEN`); 404 otherwise |
 
-The bot sends a Georgian message with approve and deny buttons. A button press calls Gateway `POST /approvals/:id/decide`.
+The bot sends a Georgian message with approve and deny buttons. A button press calls Gateway `POST /approvals/:id/decide` with `decidedBy: "telegram:<user id>"`. Presses are accepted only from `TELEGRAM_CHAT_ID`. Repeated `/notify` for the same approval sends one message. Telegram is reached by long polling (`getUpdates`), so no public URL or webhook is needed. Without a token the bot runs in **mock** mode: it logs the message, and `/dev/press` stands in for the buttons (`GET /health` reports `mode: "mock"`).
 
 ## Agent: `:4500` (K2, draft; owner to confirm)
 
