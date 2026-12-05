@@ -161,16 +161,18 @@ export function createApp(deps: GatewayDeps) {
 
   app.post("/mandates/:mandateId/revoke", async (c) => {
     const id = c.req.param("mandateId");
-    const found = await withLock(id, async () => {
+    const rails = await withLock(id, async () => {
       const row = store.getMandate(id);
-      if (!row) return false;
+      if (!row) return null;
       if (row.status !== "revoked") {
         store.setMandateStatus(id, "revoked");
         await audit({ type: "mandate.revoked", mandateId: id, refId: id, payload: {} });
       }
-      return true;
+      return row.signed.mandate.rails;
     });
-    if (!found) return fail(c, 404, "MANDATE_NOT_FOUND", `unknown mandate ${id}`);
+    if (!rails) return fail(c, 404, "MANDATE_NOT_FOUND", `unknown mandate ${id}`);
+    // Lock #2 follows: the vault is revoked on-chain too (repeat calls are harmless, so a failed one can be retried).
+    await outbound.revokeRails({ mandateId: id, rails });
     return c.json({ mandateId: id, status: "revoked" });
   });
 

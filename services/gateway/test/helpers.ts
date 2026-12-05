@@ -34,7 +34,7 @@ export function harness() {
   const prices = new Map<string, number>();
   for (const c of [groceryCart, pharmacyCart]) for (const i of c.items) prices.set(i.sku, i.unitPriceTetri);
 
-  const calls = { caps: 0, pay: [] as Order[], notify: [] as Approval[] };
+  const calls = { caps: 0, pay: [] as Order[], notify: [] as Approval[], revoke: [] as { mandateId: string; rails: string[] }[] };
   const state = { clock: T0, quoteDown: false, payResult: null as RailResult | null };
 
   const quote: QuoteFn = async (_m, items) => {
@@ -52,6 +52,9 @@ export function harness() {
     },
     async notifyApprover(a) {
       calls.notify.push(a);
+    },
+    async revokeRails(a) {
+      calls.revoke.push(a);
     },
   };
 

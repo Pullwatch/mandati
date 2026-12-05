@@ -6,6 +6,9 @@ export type RailResult = { ok: true; status: "held" | "captured"; railRef: strin
 export interface Outbound {
   /** Lock #1 / #2 setup when a mandate is registered. Best effort: failures are logged, not fatal. */
   registerCaps(args: { mandateId: string; mandateHash: string; budgetTetri: number; expiresAt: string; rails: string[]; allowedMerchants?: string[] }): Promise<void>;
+  /** Revoke the mandate on the rails too. Solana: the owner revokes the vault on-chain and the rest is refunded.
+   *  TBC sim has no cap-release endpoint. Best effort: failures are logged, not fatal. */
+  revokeRails(args: { mandateId: string; rails: string[] }): Promise<void>;
   /** TBC: place a hold. Solana: pay through the vault. */
   pay(order: Order): Promise<RailResult>;
   notifyApprover(approval: Approval): Promise<void>;
@@ -49,6 +52,12 @@ export function httpOutbound(urls: OutboundUrls = DEFAULT_URLS): Outbound {
           allowedMerchants: a.allowedMerchants ?? [],
         }).catch((e) => console.warn(`[gateway] solana /vaults failed for ${a.mandateId}: ${errText(e)}`));
       }
+    },
+
+    async revokeRails(a) {
+      if (!a.rails.includes("solana")) return;
+      const res = await post(`${urls.solana}/vaults/${encodeURIComponent(a.mandateId)}/revoke`, {}).catch((e) => ({ status: 0, json: { error: errText(e) } }));
+      if (res.status >= 300 || res.status === 0) console.warn(`[gateway] solana revoke failed for ${a.mandateId}: ${res.status} ${JSON.stringify(res.json)}`);
     },
 
     async pay(order) {
