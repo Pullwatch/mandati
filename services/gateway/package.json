@@ -2,5 +2,16 @@
   "name": "@mandati/gateway",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@mandati/shared": "workspace:*",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "test": "node --test \"test/*.test.ts\""
+  }
 }

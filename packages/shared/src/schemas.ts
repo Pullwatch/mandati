@@ -178,6 +178,7 @@ export const Decision = z
     orderId: OrderId,
     approvalId: ApprovalId.optional(),
     amountTetri: Tetri,
+    /** Budget left after this decision (ALLOW / STEP_UP reserve amountTetri; BLOCK does not). */
     remainingBudgetTetri: Tetri,
     evaluatedAt: IsoTime,
   })

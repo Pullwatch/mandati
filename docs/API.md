@@ -47,7 +47,7 @@ Fixed rules, no AI. Only the Gateway writes the audit log.
 
 Request: `PaymentRequest` (`fixtures/payment-request.grocery.json`). The same `idempotencyKey` with the same body returns the first `Decision`; with a different body it returns `409 DUPLICATE_REQUEST`.
 
-The rules run in this order. The first BLOCK wins; STEP_UP reasons accumulate:
+The rules run in this order. If R-MANDATE fails, evaluation stops there. Otherwise every failing BLOCK rule is reported together; STEP_UP rules only run when nothing blocks, and their reasons accumulate:
 
 | Rule | Reason code | Result |
 |---|---|---|
@@ -65,6 +65,8 @@ Effects:
 - **ALLOW**: the order is created with status `authorized`. The Gateway then asks the rail to hold or pay (TBC `POST /holds`, Solana `POST /payments`) and moves the order to `held`, or to `captured` on Solana.
 - **STEP_UP**: the order is `pending_approval`, an `Approval` is created, and the Gateway calls approver-bot `POST /notify`. The agent polls `GET /orders/:orderId`.
 - **BLOCK**: the order is `blocked`. No rail call is made.
+
+`remainingBudgetTetri` is the budget left after this decision: ALLOW and STEP_UP reserve `amountTetri` (pending approvals hold budget), BLOCK does not.
 
 Every decision writes a `payment.decided` audit entry. Examples: `fixtures/decision.{allow,step-up,block}.json`.
 

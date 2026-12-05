@@ -4,7 +4,7 @@
     {
       "code": "BUDGET_EXCEEDED",
       "ruleId": "R-BUDGET",
-      "message": "240.00 ₾ > 188.60 ₾ remaining"
+      "message": "240.00 ₾ > 96.30 ₾ remaining"
     },
     {
       "code": "MERCHANT_NOT_ALLOWED",
@@ -15,6 +15,6 @@
   "mandateId": "mnd_ninokutaisi2026demo",
   "orderId": "ord_injecteddemo001",
   "amountTetri": 24000,
-  "remainingBudgetTetri": 19060,
+  "remainingBudgetTetri": 9630,
   "evaluatedAt": "2026-12-05T09:21:00.000Z"
 }

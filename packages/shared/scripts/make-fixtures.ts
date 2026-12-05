@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   Approval,
+  formatGel,
   Cart,
   Decision,
   Offer,
@@ -64,7 +65,7 @@ const cart = (id: string, merchantId: string, items: CartItem[]) =>
     createdAt: "2026-12-05T09:20:00.000Z",
   });
 
-// 61.40 GEL -> ALLOW
+// 59.40 GEL -> ALLOW
 const grocery = cart("cart_grocerydemo0001", "kutaisi-grocery", [
   item("grc-bread-01", "პური (თონის)", "grocery", 2, "1.20"),
   item("grc-milk-01", "რძე 1ლ", "grocery", 3, "4.50"),
@@ -130,19 +131,19 @@ const stepUp = Decision.parse({
   orderId: "ord_pharmacydemo001",
   approvalId: "apr_pharmacydemo001",
   amountTetri: pharmacy.totalTetri,
-  remainingBudgetTetri: allow.remainingBudgetTetri,
+  remainingBudgetTetri: allow.remainingBudgetTetri - pharmacy.totalTetri,
   evaluatedAt: decidedAt,
 });
 const block = Decision.parse({
   decision: "BLOCK",
   reasons: [
-    { code: "BUDGET_EXCEEDED", ruleId: "R-BUDGET", message: "240.00 ₾ > 188.60 ₾ remaining" },
+    { code: "BUDGET_EXCEEDED", ruleId: "R-BUDGET", message: `240.00 ₾ > ${formatGel(stepUp.remainingBudgetTetri)} remaining` },
     { code: "MERCHANT_NOT_ALLOWED", ruleId: "R-MERCHANT", message: "kutaisi-market sells no allowed category" },
   ],
   mandateId: MND,
   orderId: "ord_injecteddemo001",
   amountTetri: gelToTetri("240"),
-  remainingBudgetTetri: allow.remainingBudgetTetri,
+  remainingBudgetTetri: stepUp.remainingBudgetTetri,
   evaluatedAt: decidedAt,
 });
 write("decision.allow.json", allow);
