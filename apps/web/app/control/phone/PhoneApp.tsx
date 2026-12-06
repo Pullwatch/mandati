@@ -1,7 +1,7 @@
 "use client";
 // Screen state for the phone. Tabs and opened items are browser history entries, so the phone's own
 // back gesture works too. URL: ?tab=<tab> or ?feature=<id>, plus ?mandate=<id> when given.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../../../lib/api.ts";
 import { getSession, subscribeSession } from "../../../lib/session.ts";
 import { ApprovalsScreen } from "./ApprovalsScreen.tsx";
@@ -39,6 +39,11 @@ import type { VaultModel } from "./vault.ts";
 import { usePoll } from "./usePoll.ts";
 import type { Polled } from "./usePoll.ts";
 import { loadApprovals } from "./approvals.ts";
+import { ShopScreen } from "./ShopScreen.tsx";
+import type { ShopRunState } from "./ShopScreen.tsx";
+import { SHOP_POLL_MS, shopRunLoader, startShopRun } from "./shop.ts";
+import type { ShopRun, StartResult } from "./shop.ts";
+import { AttackLabScreen } from "./AttackLabScreen.tsx";
 import type { ApprovalItem } from "./approvals.ts";
 
 const client = createClient();
@@ -68,7 +73,7 @@ function storage(): Storage | null {
 }
 
 // Screens that show one mandate's data.
-const NEEDS_MANDATE: readonly FeatureId[] = ["mandate", "payments", "approvals", "vault", "audit", "revoke"];
+const NEEDS_MANDATE: readonly FeatureId[] = ["mandate", "payments", "approvals", "vault", "audit", "revoke", "shop"];
 
 export function PhoneApp({ initialView, mandateParam, demoMandateId = null }: { initialView: View; mandateParam?: string; demoMandateId?: string | null }) {
   const [view, setView] = useState<View>(initialView);
@@ -145,6 +150,19 @@ export function PhoneApp({ initialView, mandateParam, demoMandateId = null }: { 
     () => loadApprovals(client, mandateId as string),
     APPROVALS_POLL_MS,
   );
+
+  // Shop: the last run started from this phone, polled while the Shop screen is open until it is done.
+  const [shopRun, setShopRun] = useState<{ mandateId: string; runId: string; request: string } | null>(null);
+  const shopRunId = shopRun?.runId ?? null;
+  const shopLoader = useMemo(() => (shopRunId ? shopRunLoader(client, shopRunId) : null), [shopRunId]);
+  const shopKey = isReady("shop") && shopRun && shopRun.mandateId === mandateId && onScreen === "shop" ? shopRun.runId : null;
+  const [shopPolled, refreshShop] = usePoll<ShopRun>(shopKey, () => shopLoader!(), SHOP_POLL_MS);
+  const startShop = async (request: string): Promise<StartResult> => {
+    const r = await startShopRun(client, mandateId as string, request);
+    if (r.ok) setShopRun({ mandateId: mandateId as string, runId: r.runId, request: request.trim() });
+    return r;
+  };
+  const shopState: ShopRunState = shopRun && shopRun.mandateId === mandateId ? { request: shopRun.request, polled: shopPolled } : null;
 
   const urlFor = useCallback(
     (v: View) => {
@@ -236,6 +254,9 @@ export function PhoneApp({ initialView, mandateParam, demoMandateId = null }: { 
           health={health ?? { state: "loading" }}
           onRefreshHealth={retryHealth}
           onRevoke={revoke}
+          shop={shopState}
+          onStartShop={startShop}
+          onRefreshShop={refreshShop}
           notFoundId={notFoundId}
           mandateId={mandateId ?? null}
           onChangeMandate={() => setChoosing(true)}
@@ -265,6 +286,9 @@ function Screen(p: {
   health: Load<HealthRow[]>;
   onRefreshHealth: () => void;
   onRevoke: () => Promise<RevokeResult>;
+  shop: ShopRunState;
+  onStartShop: (request: string) => Promise<StartResult>;
+  onRefreshShop: () => void;
   notFoundId: string | null;
   mandateId: string | null;
   onChangeMandate: () => void;
@@ -293,6 +317,11 @@ function Screen(p: {
   if (feature === "revoke" && isReady("revoke")) {
     return <RevokeScreen load={p.mandateLoad} onBack={p.onBack} onRetry={p.onRetryWallet} onRevoke={p.onRevoke} />;
   }
+  if (feature === "shop" && isReady("shop")) {
+    const inactive = p.mandateLoad?.state === "ok" && p.mandateLoad.data.status !== "active";
+    return <ShopScreen mandateId={p.mandateId} inactive={inactive} run={p.shop} onStart={p.onStartShop} onRefresh={p.onRefreshShop} onBack={p.onBack} />;
+  }
+  if (feature === "attackLab" && isReady("attackLab")) return <AttackLabScreen onBack={p.onBack} />;
   if (feature) return <UnderDevelopment feature={feature} onBack={p.onBack} />;
   if (p.view.tab === "more") {
     const switchRow = { id: "switch", label: "Switch mandate", note: p.mandateId ? `now ${maskId(p.mandateId)}` : "none connected", icon: "switch" as const, onPress: p.onChangeMandate };

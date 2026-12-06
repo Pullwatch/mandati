@@ -1,7 +1,7 @@
 // One switch per phone feature. A feature that is not "ready" shows the Under development screen.
 export type FeatureStatus = "ready" | "under_development";
 
-export const FEATURE_IDS = ["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke", "shop"] as const;
+export const FEATURE_IDS = ["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke", "shop", "attackLab"] as const;
 export type FeatureId = (typeof FEATURE_IDS)[number];
 
 export const FEATURES: Readonly<Record<FeatureId, FeatureStatus>> = Object.freeze({
@@ -12,7 +12,8 @@ export const FEATURES: Readonly<Record<FeatureId, FeatureStatus>> = Object.freez
   audit: "ready", // Audit: GET /audit + Verify chain (GET /audit/verify + local check)
   demoPanel: "ready", // Demo panel: live service status; actions without endpoints listed as Under development
   revoke: "ready", // Revoke: bottom-sheet confirm, POST /mandates/:id/revoke, then vault + holds read back
-  shop: "under_development",
+  shop: "ready", // Shop: POST /runs + GET /runs/:id through /api/agent; carts, Gateway decision, rules vs api, flags
+  attackLab: "ready", // Attack lab: POST /api/attack-lab/run and POST /api/versus (existing routes)
 });
 
 export const FEATURE_NAMES: Readonly<Record<FeatureId, string>> = Object.freeze({
@@ -24,6 +25,7 @@ export const FEATURE_NAMES: Readonly<Record<FeatureId, string>> = Object.freeze(
   demoPanel: "Demo panel",
   revoke: "Revoke",
   shop: "Shop",
+  attackLab: "Attack lab",
 });
 
 export function isFeatureId(value: unknown): value is FeatureId {

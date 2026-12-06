@@ -14,7 +14,7 @@ export const TABS: readonly { id: TabId; label: string; root: FeatureId | null }
 ];
 
 export const HOME_ITEMS: readonly FeatureId[] = ["mandate", "shop"];
-export const MORE_ITEMS: readonly FeatureId[] = ["vault", "audit", "demoPanel", "revoke"];
+export const MORE_ITEMS: readonly FeatureId[] = ["vault", "audit", "demoPanel", "attackLab", "revoke"];
 
 export const HOME: View = { tab: "home", feature: null };
 

@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FEATURES, FEATURE_IDS, FEATURE_NAMES, isFeatureId, isReady } from "./features.ts";
 
-test("map has exactly the eight features, in order", () => {
-  assert.deepEqual(Object.keys(FEATURES), ["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke", "shop"]);
+test("map has exactly the nine features, in order", () => {
+  assert.deepEqual(Object.keys(FEATURES), ["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke", "shop", "attackLab"]);
   assert.deepEqual(Object.keys(FEATURES), [...FEATURE_IDS]);
 });
 
@@ -12,8 +12,8 @@ test("every status is ready or under_development", () => {
   for (const s of Object.values(FEATURES)) assert.ok(s === "ready" || s === "under_development", s);
 });
 
-test("every feature but shop is ready; shop is under_development", () => {
-  const ready = new Set(["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke"]);
+test("every feature is ready (shop and attack lab included)", () => {
+  const ready = new Set(["mandate", "payments", "approvals", "vault", "audit", "demoPanel", "revoke", "shop", "attackLab"]);
   for (const id of FEATURE_IDS) {
     assert.equal(FEATURES[id], ready.has(id) ? "ready" : "under_development", id);
     assert.equal(isReady(id), ready.has(id), id);
@@ -21,6 +21,7 @@ test("every feature but shop is ready; shop is under_development", () => {
 });
 
 test("isReady follows the map it is given", () => {
+  assert.equal(isReady("shop", { ...FEATURES, shop: "under_development" }), false);
   assert.equal(isReady("shop", { ...FEATURES, shop: "ready" }), true);
 });
 

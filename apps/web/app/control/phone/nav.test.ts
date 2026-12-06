@@ -9,7 +9,7 @@ test("four tabs in order", () => {
 });
 
 test("More lists Vault, Audit, Demo panel, Revoke", () => {
-  assert.deepEqual(MORE_ITEMS, ["vault", "audit", "demoPanel", "revoke"]);
+  assert.deepEqual(MORE_ITEMS, ["vault", "audit", "demoPanel", "attackLab", "revoke"]);
 });
 
 test("every feature is reachable exactly once (tab root, Home or More)", () => {
