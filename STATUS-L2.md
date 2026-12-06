@@ -168,3 +168,85 @@ Run on Windows at commit `975158a` with a second set of keys and a **koiafk test
 Found on devnet and not fixed: split payments avoid the approval threshold; the adapter creates a vault for a revoked mandate; anyone who knows the mandate hash can take the vault address first.
 <!-- DEVNET-VERIFICATION-PLACEHOLDER: end -->
 ```
+
+## 2026-12-06 post-audit devnet re-run (main 9a75c87 + devnet-flow.ts update)
+
+Run by koiafk's authorisation from branch k1-flow (main 9a75c87 + the uncommitted devnet-flow.ts update), `node scripts/solana/own-env.ts node scripts/solana/devnet-flow.ts`, at 2026-12-06T08:55:38.644Z. Own keys (`.keys/devnet`), koiafk TEST mint 9YH3dUtR6Ac6QTzjymLUD3Q2ZhnEPZ15KhSJfeAMRJXF (not DEVGEL). Program called only, not modified. Bank and shops MOCK; mandates signed with the public DEV fixture key. Owner spent 0.007129275 SOL.
+
+**Result: 42 records, 39 PASS, 0 FAIL, 3 OBSERVED.** Expectations were not changed after the run. No FAIL and no unexpected row.
+
+Notes: (1) OBSERVED rows are recorded facts, not checks: the stranger's vault creation, the real owner still unable to create the vault (`AccountAlreadyExists`, needs a program change), and `KNOWN OPEN` (adapter called directly with an order unknown to the Gateway, at or under the threshold, still pays 4000 tetri). (2) The "after the Gateway confirmed" case did reach revocation `confirmed (solana no_vault)` before it ran. (3) In the "right after revoke" case the revocation was still `pending` when checked; the adapter refused anyway because the Gateway status was `revoked`. (4) Splitting, a vault for a revoked mandate and a taken vault address are no longer reproduced (PASS) after PR #18; AUDIT.md still says they were not re-run on devnet, this run is that evidence. (5) The first row of each section is a full table only for rows the script printed; vault snapshots are in the results JSON, which was not kept in the repo.
+
+| Section | Step | Expected | Got | Verdict | Transaction |
+|---|---|---|---|---|---|
+| audit: vault address taken first | a stranger (own key, own mint, 1 unit) creates the vault from the mandate hash alone | - | attacker B6gddUHmm6BMsHvjDBjKzvCBeH42hG9XKFDiXgu9UFga | OBSERVED | [yuDNxfih...](https://explorer.solana.com/tx/yuDNxfihwrxWpfX6v5Nqi23aaspFx9oiYYUjQQVZmHrAZ68La1KdDQ7PLrHjkfAcGzsGgvKj16EgtEBi21tmmv2?cluster=devnet) |
+| audit: vault address taken first | Gateway registers the mandate and reports the taken vault | 201 with railErrors VAULT_ADDRESS_TAKEN | HTTP 201 railErrors [VAULT_ADDRESS_TAKEN] | PASS | none |
+| audit: vault address taken first | the audit chain records rail.failed VAULT_ADDRESS_TAKEN | a rail.failed entry with payload.code VAULT_ADDRESS_TAKEN | 2 audit entries, entry found: true | PASS | none |
+| audit: vault address taken first | solana payment through the Gateway (R-VAULT) | BLOCK VAULT_ADDRESS_TAKEN | BLOCK [VAULT_ADDRESS_TAKEN] | PASS | none |
+| audit: vault address taken first | the real adapter asks for the vault | 409 VAULT_ADDRESS_TAKEN naming the stranger as owner | HTTP 409 VAULT_ADDRESS_TAKEN the vault address of this mandate is already taken (owner, agent, approver, mint, budget, approval threshold, merchant list); this mandate cannot use the solana rail; reported owner B6gddUHmm6BMsHvjDBjKzvCBeH42hG9XKFDiXgu9UFga | PASS | none |
+| audit: vault address taken first | reading the vault (adapter) | 409 VAULT_ADDRESS_TAKEN, the stranger's vault is not shown as ours | HTTP 409 VAULT_ADDRESS_TAKEN the vault address of this mandate is already taken (owner, agent, approver, mint, budget, approval threshold, merchant list); this mandate cannot use the solana rail | PASS | none |
+| audit: vault address taken first | payment through the adapter | 422 SIGN_REFUSED VAULT_STATE_MISMATCH | HTTP 422 SIGN_REFUSED VAULT_STATE_MISMATCH VAULT_STATE_MISMATCH: vault differs from the signed mandate / local keys: owner, agent, approver, mint, budget, approval threshold, merchant list | PASS | none |
+| audit: vault address taken first | revoke by the real owner (adapter) | 409 VAULT_ADDRESS_TAKEN, nothing sent (a stranger's vault is not ours to close) | HTTP 409 VAULT_ADDRESS_TAKEN the vault address of this mandate is already taken (owner); this mandate cannot use the solana rail | PASS | none |
+| audit: vault address taken first | the real owner creates the vault directly (limit of detection: needs a program change) | AccountAlreadyExists: the real vault can never be created at that address (AUDIT.md follow-up for Luka) | AccountAlreadyExists | OBSERVED | none |
+| audit: vault address taken first | REGRESSION: a taken vault address is detected and reported, never trusted | registration, audit, Gateway BLOCK and every adapter answer as above | 7 of 7 checks passed; the stranger's vault is left alone | PASS | none |
+| flow | create vault (250.00, approval above 80.00) | vault funded with 25000 | mnd_cftvkagr75m3j71avktm HTTP 200 {"existing":true} | PASS | [45RFtCSA...](https://explorer.solana.com/tx/45RFtCSA7WangpRoqFXe7UKpkJzv4yf864Bm6LEcnBJbPqFCLEBw8R5QABsjjXMfFcXr98xYyMwS9d4zyVYYMNMX?cluster=devnet) |
+| flow | legit payment through the Gateway | ALLOW, captured on devnet | ALLOW 4080 tetri -> captured | PASS | [5zFoAwu7...](https://explorer.solana.com/tx/5zFoAwu7rCaCw8NPDoN1ZoavDBVkdZz7sngLxM2JWs8YrGRwwaAmAedSfDKhz1fbajkzxf5dRTUQjzvWxfQTjwSr?cluster=devnet) |
+| flow | over-allowance payment (adapter) | 422 VAULT_REJECTED BudgetExceeded | HTTP 422 VAULT_REJECTED BudgetExceeded mandate_vault refused: BudgetExceeded | PASS | none |
+| flow | over-allowance payment (agent key direct) | failed transaction: BudgetExceeded | BudgetExceeded | PASS | [2cY1CkKn...](https://explorer.solana.com/tx/2cY1CkKn3z2nXVwb7MtjmxArpQ2Mj4Tq4FRx4wCr8oPwKrZyfZWKJp8KJByC82hdsTpcrZxVFHE52zVNUVLVzqFJ?cluster=devnet) |
+| flow | wrong-merchant payment (adapter) | 422 VAULT_REJECTED MerchantNotAllowed | HTTP 422 VAULT_REJECTED MerchantNotAllowed mandate_vault refused: MerchantNotAllowed | PASS | none |
+| flow | wrong-merchant payment (agent key direct) | failed transaction: MerchantNotAllowed | MerchantNotAllowed | PASS | [djyqV4tj...](https://explorer.solana.com/tx/djyqV4tjTgB9umKQu5F1bbA8nGibeuuepF4cmWEEv26UAnj6GQejNcScHixZ9Vv7P3UiNM1zmckfhpTaXka6hb1?cluster=devnet) |
+| flow | above threshold, approval still pending (adapter) | 422 VAULT_REJECTED ApprovalRequired | HTTP 422 VAULT_REJECTED ApprovalRequired mandate_vault refused: ApprovalRequired | PASS | none |
+| flow | above threshold without co-signature (agent key direct) | failed transaction: ApprovalRequired | ApprovalRequired | PASS | [4csnew8U...](https://explorer.solana.com/tx/4csnew8UPpaNS6h6EXxQ8JpoUeR6ei6h4KTFRqNW7hucb2sXcSSwNZywARDZHZXKpehnMZKYXqNDvUm8Xp7muQBb?cluster=devnet) |
+| flow | above threshold after approval: co-signed | captured with agent + approver signatures | decide HTTP 200; 8160 tetri -> captured; 2 signer(s) | PASS | [4VdWvbdA...](https://explorer.solana.com/tx/4VdWvbdAMxuumQLp8mS8dV4Hhk7fy1ETCtEcpGp9CqTqszwAzCzVoiLteUJNwbmQnQcFZbT1JzVGG1WT8VxtooZA?cluster=devnet) |
+| flow | replay of the same order (adapter) | no second payment: original signature, replayed:true, spent unchanged | HTTP 200 {"status":"captured","approved":false,"replayed":true}; same signature: true; spent 12240 -> 12240 | PASS | none |
+| flow | replay of the same order (agent key direct) | failed transaction: AccountAlreadyExists | AccountAlreadyExists | PASS | [4RrfcVR5...](https://explorer.solana.com/tx/4RrfcVR5dWv8Sv2H9cpLcf4LTJ9HM4WKmUTs3hGhwVg1z1pai4sRs3BSjZJCLqCM11qGtyW9oZnjaqizYenJXRzY?cluster=devnet) |
+| flow | revoke and refund (adapter) | revoked, 12760 refunded to the owner | HTTP 200 {}; owner received 12760 | PASS | [3NdTfW3C...](https://explorer.solana.com/tx/3NdTfW3CG9UUB6d7hjsg2CyeVD73t3koNNLiDfCNUeUSVE7tFMtpto79Tw4iksWu12313crwxx6yYwLAtJtpMAYD?cluster=devnet) |
+| flow | payment after vault revoke, mandate still live at the Gateway (adapter) | 422 VAULT_REJECTED Revoked | HTTP 422 VAULT_REJECTED Revoked mandate_vault refused: Revoked | PASS | none |
+| flow | payment after revoke (agent key direct) | failed transaction: Revoked | Revoked | PASS | [3rWkHhaP...](https://explorer.solana.com/tx/3rWkHhaP4rvE8oUqmaeYRJg4Z84dohZohbvKkHzRzU4LV849nAUXUiXR2gKYLKe6xxSn3yzeuvqq5jbrBN1uZurd?cluster=devnet) |
+| flow | revoke the mandate at the Gateway | HTTP 200 | HTTP 200; revocation confirmed (solana revoked) | PASS | none |
+| flow | payment after the mandate is revoked (adapter) | 409 MANDATE_REVOKED, nothing signed | HTTP 409 MANDATE_REVOKED mandate mnd_cftvkagr75m3j71avktm is revoked | PASS | none |
+| audit: split payments (R-CUMULATIVE) | part 1 through the Gateway (under the threshold) | ALLOW, captured on devnet | ALLOW 5040 tetri -> captured | PASS | [4FTzsuo6...](https://explorer.solana.com/tx/4FTzsuo6Y9fkn7KUZPgSk4dGfuScKjsuPT26RqMjVZKhwXKCUMQMUD8VDtgrC9qTkBZBpe7j6XuVoSaTaZThsYjU?cluster=devnet) |
+| audit: split payments (R-CUMULATIVE) | part 2: the cumulative total passes the threshold | STEP_UP CUMULATIVE_STEP_UP_THRESHOLD, pending_approval, no money moved | STEP_UP [CUMULATIVE_STEP_UP_THRESHOLD] 5040 tetri -> pending_approval, approvalId apr_a1hnpaanyg9g55f7qzyf; spent 5040 (part 1: 5040) | PASS | none |
+| audit: split payments (R-CUMULATIVE) | part 2 after approval | captured on devnet | decide HTTP 200; 5040 tetri -> captured | PASS | [3PQmN1YB...](https://explorer.solana.com/tx/3PQmN1YBqmHJRjxoEViPHnmu4SJ4WnyU55RAH9krJaWVsj4vQ6oFZv4eJPp6LJB9UaFPjKv9izfaHtArSyNeRYuz?cluster=devnet) |
+| audit: split payments (R-CUMULATIVE) | KNOWN OPEN: adapter called directly, order unknown to the Gateway, at or under the threshold | still pays: the program's threshold is per transaction (AUDIT.md, open) | HTTP 200 {"status":"captured","approved":false} | OBSERVED | [2hmLxoqQ...](https://explorer.solana.com/tx/2hmLxoqQWQpECpAWBeV2mXcjhrxyNMZZjt6fcwVHp2FuKZxivpbU8nGs1SZKmbz2zEFSH1AtDjY35zsb79BhApKv?cluster=devnet) |
+| audit: split payments (R-CUMULATIVE) | REGRESSION: splitting no longer avoids the approval threshold | the Gateway asks once the total passes the threshold | 5040 + 5040 tetri against threshold 8000: part 2 was STEP_UP [CUMULATIVE_STEP_UP_THRESHOLD] | PASS | none |
+| audit: vault for a revoked mandate (right after revoke) | POST /vaults for a mandate the Gateway reports revoked (adapter) | 409 MANDATE_REVOKED, no vault | Gateway status revoked, revocation pending (solana pending); adapter HTTP 409 MANDATE_REVOKED mandate mnd_f6ymx7x69a3rrrjn3qvj is revoked | PASS | none |
+| audit: vault for a revoked mandate (right after revoke) | no vault exists on chain for it | 404 VAULT_NOT_FOUND | HTTP 404 VAULT_NOT_FOUND no vault on-chain for mnd_f6ymx7x69a3rrrjn3qvj | PASS | none |
+| audit: vault for a revoked mandate (right after revoke) | payment for it, adapter called directly | refused (no vault, or MANDATE_REVOKED) | HTTP 404 VAULT_NOT_FOUND no vault on-chain for mnd_f6ymx7x69a3rrrjn3qvj | PASS | none |
+| audit: vault for a revoked mandate (right after revoke) | REGRESSION: the adapter no longer creates a vault for a revoked mandate | refused, no vault, no payment | Gateway revocation pending (solana pending) | PASS | none |
+| audit: vault for a revoked mandate (after the Gateway confirmed 'no_vault') | POST /vaults for a mandate the Gateway reports revoked (adapter) | 409 MANDATE_REVOKED, no vault | Gateway status revoked, revocation confirmed (solana no_vault); adapter HTTP 409 MANDATE_REVOKED mandate mnd_yt06cqawv2q8x6agdekw is revoked | PASS | none |
+| audit: vault for a revoked mandate (after the Gateway confirmed 'no_vault') | no vault exists on chain for it | 404 VAULT_NOT_FOUND | HTTP 404 VAULT_NOT_FOUND no vault on-chain for mnd_yt06cqawv2q8x6agdekw | PASS | none |
+| audit: vault for a revoked mandate (after the Gateway confirmed 'no_vault') | payment for it, adapter called directly | refused (no vault, or MANDATE_REVOKED) | HTTP 404 VAULT_NOT_FOUND no vault on-chain for mnd_yt06cqawv2q8x6agdekw | PASS | none |
+| audit: vault for a revoked mandate (after the Gateway confirmed 'no_vault') | REGRESSION: the adapter no longer creates a vault for a revoked mandate | refused, no vault, no payment | Gateway revocation confirmed (solana no_vault) | PASS | none |
+| fails closed: Gateway down | payment with the Gateway down (adapter) | 502 GATEWAY_UNREACHABLE, nothing signed | HTTP 502 GATEWAY_UNREACHABLE /mandates/mnd_y21m9qej6jcdkbsjes8q: fetch failed | PASS | none |
+| fails closed: Gateway down | vault creation with the Gateway down (adapter) | 502 GATEWAY_UNREACHABLE, nothing sent | HTTP 502 GATEWAY_UNREACHABLE /mandates/mnd_y21m9qej6jcdkbsjes8q: fetch failed | PASS | none |
+| fails closed: Gateway down | no money moved while the Gateway was down | spent unchanged at 0 | spent 0 -> 0 | PASS | none |
+
+### verify --require-devnet on this tree (2026-12-06)
+
+`node scripts/solana/own-env.ts pnpm verify --require-devnet`, base commit 9a75c87 + the uncommitted devnet-flow.ts update (and this STATUS entry). Own keys, koiafk TEST mint. Table exactly as printed:
+
+```
+Mandati verification  2026-12-06T08:59:33.879Z  commit 9a75c87  + 2 uncommitted change(s)
+Bank and shops are MOCK. NOT RUN means it was not checked, not that it works.
+
+check                                 result   detail
+------------------------------------  -------  --------------------------------------------------------------------------------------------------------------
+preflight (pnpm preflight)            PASS     required checks passed
+typecheck                             PASS     10 projects
+all tests (pnpm test)                 PASS     262 passed, 0 failed, 1 skipped
+smoke test: local story               PASS     12 of 12 steps passed
+smoke test: approval needs token      NOT RUN  0 of 1 steps passed; approval without token refused: APPROVER_TOKEN is not set: anyone who can reach :4000 can
+smoke test: Solana devnet             PASS     4 of 4 steps passed
+red team: scenarios 2-8               PASS     7 of 7 attacks refused
+red team 1: Gateway bypass on devnet  FAIL     see redteam.log
+
+6 PASS, 1 FAIL, 1 NOT RUN
+```
+
+- **NOT RUN:** `APPROVER_TOKEN` is not set on this machine, so "approval needs token" was not checked.
+- **FAIL, red team scenario 1** (pay the unlisted shop `kutaisi-market` through the adapter, expected `422 VAULT_REJECTED (MerchantNotAllowed)`): it returned `502 SOLANA_UNAVAILABLE` once, and its test-vault revoke also failed ("could not revoke the test vault of mnd_hnhn68c9m2ng8zfn9yxh"; that vault may still hold 10000 test tokens).
+- **Most likely cause: flaky public devnet RPC, not proven.** The failing response did not carry the RPC message and the adapter does not log it (`services/solana-adapter/src/app.ts:141-142`), so a 429 is not proven. The public RPC answered "Too many requests" during the earlier own-key setup run; that text was not seen in this verify run's logs.
+- **Why it is not a config gap:** the `kutaisi-market` token account `Ff5GbsBsxaevuc5DPbbKMbgTHdrrYkCcm82khdLqdvxY` exists on devnet for the koiafk TEST mint, owned by its wallet, and the same wrong-merchant payment gave `MerchantNotAllowed` in the devnet-flow run and the verify smoke test.
+- **Re-runs:** the identical scenario passed twice in a row (`422 VAULT_REJECTED (MerchantNotAllowed)`) with the same keys. No code changed between the failing run and the re-runs.
+- **Plainly: `verify --require-devnet` is not reliably green on the public RPC.** The fix is a dedicated RPC (`SOLANA_RPC_URL`) or a retry on the adapter's RPC calls / the red team call. Neither was done here.

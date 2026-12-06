@@ -1,8 +1,11 @@
 // End-to-end proof on Solana devnet with your own keys (run scripts/solana/setup-own-devnet.ts first).
 //   node scripts/solana/devnet-flow.ts [--out=<file.json>]
 // Starts merchants, tbc-sim, approver-bot (mock), gateway (own temporary database) and solana-adapter
-// from this clone, drives the vault rules and the findings of services/solana-adapter/AUDIT.md, and
+// from this clone, drives the vault rules and re-checks the findings of services/solana-adapter/AUDIT.md
+// against the fixes of PR #18 (cumulative step-up, live-mandate check, taken vault address), and
 // records what really happened. Needs ports 4000, 4100, 4300, 4600, 5001-5003 free.
+// Verdicts: PASS / FAIL (a finding that is no longer reproduced is a PASS). OBSERVED = recorded fact,
+// not a check; the one open case is labelled "KNOWN OPEN". Exit code 1 if any row is FAIL.
 // Bank and shops are MOCK. Mandates are signed with the public DEV fixture key. The mint is a TEST mint.
 import "./rpc-retry.ts";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -38,10 +41,11 @@ const token = (merchantId: string) => pubkey(pub.merchants[merchantId].tokenAcco
 type Row = { section: string; step: string; verdict: string; expected: string; got: string; signature?: string; explorer?: string; vault?: unknown };
 const rows: Row[] = [];
 let section = "";
-function record(step: string, verdict: boolean | string, expected: string, got: string, signature?: string | null, vault?: unknown) {
+function record(step: string, verdict: boolean | string, expected: string, got: string, signature?: string | null, vault?: unknown): boolean {
   const row: Row = { section, step, verdict: typeof verdict === "string" ? verdict : verdict ? "PASS" : "FAIL", expected, got: plain(got), ...(signature ? { signature, explorer: explorer("tx", signature) } : {}), ...(vault ? { vault } : {}) };
   rows.push(row);
   console.log(`[${row.verdict}] ${section} / ${step}\n    expected: ${expected}\n    got:      ${row.got}${row.explorer ? `\n    tx:       ${row.explorer}` : ""}${vault ? `\n    vault:    ${JSON.stringify(vault)}` : ""}`);
+  return row.verdict === "PASS";
 }
 async function guarded(step: string, work: () => Promise<void>) {
   try {
@@ -105,8 +109,9 @@ async function vaultView(id: string): Promise<any> {
   return { vault: v.vault, owner: v.owner, mint: v.mint, budgetTetri: v.budgetTetri, spentTetri: v.spentTetri, remainingTetri: v.remainingTetri, vaultBalanceTetri: v.vaultBalanceTetri, stepUpAboveTetri: v.stepUpAboveTetri, revoked: v.revoked, merchants: v.merchants, receiptCount: v.receiptCount };
 }
 
+const signMandate = (o: Partial<IntentMandate>) => makeMandate({ allowedCategories: ["pharmacy", "grocery"], rails: ["solana"], ...o });
 async function register(o: Partial<IntentMandate>): Promise<IntentMandate> {
-  const signed = await makeMandate({ allowedCategories: ["pharmacy", "grocery"], rails: ["solana"], ...o });
+  const signed = await signMandate(o);
   const r = await call("POST", `${G}/mandates`, signed);
   if (r.status !== 201) throw new Error(`POST /mandates ${shown(r)}`);
   return signed.mandate;
@@ -140,6 +145,8 @@ async function authorize(c: Awaited<ReturnType<typeof cart>>) {
 const order = async (id: string) => (await call("GET", `${G}/orders/${id}`)).body;
 const pay = (mandateId: string, merchantId: string, amountTetri: number, orderId = newId("ord")) => adapter("POST", "/payments", { orderId, mandateId, merchantId, amountTetri });
 const refusedWith = (r: Reply, name: string) => r.status === 422 && r.body?.error?.code === "VAULT_REJECTED" && r.body.error.details.programError === name;
+const failedWith = (r: Reply, status: number, code: string) => r.status === status && r.body?.error?.code === code;
+const reasonCodes = (d: any): string[] => (d?.reasons ?? []).map((x: any) => x.code);
 
 async function signers(signature: string): Promise<string[]> {
   for (let i = 0; i < 10; i++) {
@@ -238,10 +245,20 @@ async function coreFlow() {
     const after = await vaultView(m.id);
     const refunded = (await tokens(owner.publicKey.base58)) - ownerBefore;
     record("revoke and refund (adapter)", r.status === 200 && after.revoked === true && after.vaultBalanceTetri === 0 && refunded === before.vaultBalanceTetri, `revoked, ${before.vaultBalanceTetri} refunded to the owner`, `${shown(r)}; owner received ${refunded}`, r.body?.signature, after);
+    // Only the vault is revoked; the Gateway still calls the mandate live, so the adapter's check passes and the program refuses.
     const p = await pay(m.id, "kutaisi-grocery", 100);
-    record("payment after revoke (adapter)", refusedWith(p, "Revoked"), "422 VAULT_REJECTED Revoked", shown(p), null, after);
+    record("payment after vault revoke, mandate still live at the Gateway (adapter)", refusedWith(p, "Revoked"), "422 VAULT_REJECTED Revoked", shown(p), null, after);
   });
   await onChain("payment after revoke (agent key direct)", "Revoked", () => directPay(vault, "kutaisi-grocery", 100, newId("ord")), m);
+
+  await guarded("revoke at the Gateway", async () => {
+    const r = await call("POST", `${G}/mandates/${m.id}/revoke`, {});
+    const view = (await call("GET", `${G}/mandates/${m.id}/revocation`)).body;
+    record("revoke the mandate at the Gateway", r.status === 200, "HTTP 200", `HTTP ${r.status}; revocation ${view?.status} (solana ${view?.rails?.solana?.state})`);
+    // Live-mandate check (PR #18): the adapter itself refuses now, before anything is built or signed.
+    const p = await pay(m.id, "kutaisi-grocery", 100);
+    record("payment after the mandate is revoked (adapter)", failedWith(p, 409, "MANDATE_REVOKED"), "409 MANDATE_REVOKED, nothing signed", shown(p), null, await vaultView(m.id));
+  });
 }
 
 async function tokens(wallet: string): Promise<number> {
@@ -249,79 +266,127 @@ async function tokens(wallet: string): Promise<number> {
   return data ? Number(Buffer.from(data).readBigUInt64LE(64)) : 0;
 }
 
-async function splitFinding() {
-  section = "audit: split payments";
+/** AUDIT.md finding 2, fixed in the Gateway (R-CUMULATIVE): the payment that takes the total over the threshold must ask. */
+async function splitCheck() {
+  section = "audit: split payments (R-CUMULATIVE)";
   const m = await register({ budgetTetri: 20_000, stepUpAboveTetri: 8_000 });
   await ensureVault(m);
-  const paid: any[] = [];
-  for (const n of [1, 2]) {
-    const d = await authorize(await cart(m.id, "kutaisi-grocery", 5000, 8000));
-    const o = await order(d.orderId);
-    paid.push(o);
-    record(`part ${n} through the Gateway`, o.status === "captured" ? "OBSERVED" : "FAIL", "-", `${d.decision} ${o.amountTetri} tetri -> ${o.status}, approvalId ${o.approvalId ?? "none"}`, o.status === "captured" ? o.railRef : null);
-  }
+  const d1 = await authorize(await cart(m.id, "kutaisi-grocery", 5000, 8000));
+  const o1 = await order(d1.orderId);
+  const part1 = record("part 1 through the Gateway (under the threshold)", d1.decision === "ALLOW" && o1.status === "captured", "ALLOW, captured on devnet", `${d1.decision} ${o1.amountTetri} tetri -> ${o1.status}`, o1.status === "captured" ? o1.railRef : null, await vaultView(m.id));
+
+  const d2 = await authorize(await cart(m.id, "kutaisi-grocery", 5000, 8000));
+  const o2 = await order(d2.orderId);
+  const v2 = await vaultView(m.id);
+  const asked = d2.decision === "STEP_UP" && reasonCodes(d2).includes("CUMULATIVE_STEP_UP_THRESHOLD") && o2.status === "pending_approval" && !!d2.approvalId && v2.spentTetri === o1.amountTetri;
+  record("part 2: the cumulative total passes the threshold", asked, "STEP_UP CUMULATIVE_STEP_UP_THRESHOLD, pending_approval, no money moved", `${d2.decision} [${reasonCodes(d2).join(",")}] ${o2.amountTetri} tetri -> ${o2.status}, approvalId ${d2.approvalId ?? "none"}; spent ${v2.spentTetri} (part 1: ${o1.amountTetri})`, null, v2);
+
+  await guarded("part 2 approval", async () => {
+    const decided = await call("POST", `${G}/approvals/${d2.approvalId}/decide`, { approve: true, decidedBy: "devnet-flow" });
+    const paid = await order(d2.orderId);
+    record("part 2 after approval", paid.status === "captured", "captured on devnet", `decide HTTP ${decided.status}; ${paid.amountTetri} tetri -> ${paid.status}`, paid.status === "captured" ? paid.railRef : null, await vaultView(m.id));
+  });
+
+  // Not fixed (AUDIT.md finding 2, "what remains"): the adapter and the program limit a payment per transaction only.
   const extra = await pay(m.id, "kutaisi-grocery", 4000);
-  record("part 3: adapter called directly, order unknown to the Gateway", extra.status === 200 ? "OBSERVED" : "FAIL", "-", shown(extra), extra.body?.signature, await vaultView(m.id));
-  const total = paid.filter((o) => o.status === "captured").reduce((s, o) => s + o.amountTetri, 0);
-  const confirmed = paid.every((o) => o.status === "captured" && !o.approvalId) && total > 8000;
-  record("FINDING: splitting avoids the approval threshold", confirmed ? "CONFIRMED" : "NOT REPRODUCED", "-", `${total} tetri in two Gateway payments, threshold 8000, no approval${extra.status === 200 ? "; plus 4000 directly" : ""}`);
+  record("KNOWN OPEN: adapter called directly, order unknown to the Gateway, at or under the threshold", extra.status === 200 ? "OBSERVED" : "FAIL", "still pays: the program's threshold is per transaction (AUDIT.md, open)", shown(extra), extra.body?.signature, await vaultView(m.id));
+
+  record("REGRESSION: splitting no longer avoids the approval threshold", part1 && asked, "the Gateway asks once the total passes the threshold", `${o1.amountTetri} + ${o2.amountTetri} tetri against threshold 8000: part 2 was ${d2.decision} [${reasonCodes(d2).join(",")}]`);
   await adapter("POST", `/vaults/${m.id}/revoke`, {});
 }
 
-async function revokedFinding(label: string, m: IntentMandate) {
+/** AUDIT.md finding "vault for a revoked mandate", fixed in the adapter: no vault is created, nothing is paid. */
+async function revokedCheck(label: string, m: IntentMandate) {
   section = `audit: vault for a revoked mandate (${label})`;
   const view = async () => (await call("GET", `${G}/mandates/${m.id}/revocation`)).body;
   const before = await view();
   const g = (await call("GET", `${G}/mandates/${m.id}`)).body;
   const made = await adapter("POST", "/vaults", await vaultBody(m));
-  // Only a refusal because of the revocation disproves the finding; a funding or RPC error proves nothing.
-  const refusedAsRevoked = made.status >= 400 && /REVOKED/i.test(String(made.body?.error?.code));
-  record("POST /vaults for a mandate the Gateway reports revoked", made.status < 300 ? "OBSERVED" : refusedAsRevoked ? "NOT REPRODUCED" : "FAIL", "-", `Gateway status ${g.status}, revocation ${before.status} (solana ${before.rails?.solana?.state}); adapter ${shown(made)}`, made.body?.signature, await vaultView(m.id));
-  if (made.status >= 300) return;
+  const context = `Gateway status ${g.status}, revocation ${before.status} (solana ${before.rails?.solana?.state}); adapter ${shown(made)}`;
+  const refused = record("POST /vaults for a mandate the Gateway reports revoked (adapter)", failedWith(made, 409, "MANDATE_REVOKED"), "409 MANDATE_REVOKED, no vault", context, made.body?.signature);
+  const absent = await adapter("GET", `/vaults/${m.id}`);
+  const none = record("no vault exists on chain for it", failedWith(absent, 404, "VAULT_NOT_FOUND"), "404 VAULT_NOT_FOUND", shown(absent));
   const p = await pay(m.id, "kutaisi-grocery", 5000);
-  record("payment from that vault, adapter called directly", "OBSERVED", "-", shown(p), p.body?.signature, await vaultView(m.id));
-  let v = await vaultView(m.id);
-  for (let i = 0; i < 18 && !v.revoked; i++) {
-    await sleep(5000);
-    v = await vaultView(m.id);
+  const noPay = record("payment for it, adapter called directly", p.status >= 400, "refused (no vault, or MANDATE_REVOKED)", shown(p), p.body?.signature);
+  if (made.status < 300) {
+    const r = await adapter("POST", `/vaults/${m.id}/revoke`, {});
+    record("cleanup: revoke by hand", r.status === 200, "HTTP 200", shown(r), r.body?.signature, await vaultView(m.id));
   }
   const after = await view();
-  record("FINDING: the adapter creates a vault for a revoked mandate", "CONFIRMED", "-", `vault created and funded${p.status === 200 ? ", a payment went through" : ""}; 90 s later the vault is ${v.revoked ? "revoked (cleaned up by the Gateway retry)" : "STILL OPEN"}; Gateway revocation ${after.status}`, null, v);
-  if (!v.revoked) {
-    const r = await adapter("POST", `/vaults/${m.id}/revoke`, {});
-    record("cleanup: revoke by hand", r.status === 200 ? "PASS" : "FAIL", "200", shown(r), r.body?.signature, await vaultView(m.id));
-  }
+  record("REGRESSION: the adapter no longer creates a vault for a revoked mandate", refused && none && noPay, "refused, no vault, no payment", `Gateway revocation ${after.status} (solana ${after.rails?.solana?.state})`);
 }
 
-async function frontRunFinding(m: IntentMandate) {
+/** AUDIT.md finding 3, detected and reported (not prevented): a stranger took the vault address first. */
+async function frontRunCheck() {
   section = "audit: vault address taken first";
+  await startAdapter(); // the Gateway asks it for the vault at registration, so it must run before the mandate is registered
   const attacker = ensureKey("attacker");
   const fake = ensureKey("attacker-mint");
   if ((await balance(attacker.publicKey.base58)) < 20_000_000) await sendSol(owner, attacker.publicKey, 30_000_000);
   if (!(await rpc.getAccountData(fake.publicKey))) await createMint(attacker, fake, attacker.publicKey);
   await fundTokens(attacker, fake.publicKey, attacker.publicKey, 100);
+  const signed = await signMandate({ budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
+  const m = signed.mandate;
   const hash = Buffer.from(await mandateHash(m), "hex");
   const create = (by: Keypair, by_mint: typeof mint, budget: number) =>
     createVaultIx({ programId, owner: by.publicKey, mint: by_mint, ownerToken: associatedTokenAddress(by.publicKey, by_mint), args: { mandateHash: hash, mandateId: m.id, budget, stepUpAbove: 0, expiresAt: Math.floor(Date.now() / 1000) + 3600, agent: by.publicKey, approver: by.publicKey, merchants: [by.publicKey] } });
   const sig = await rpc.sendAndConfirm(attacker, [create(attacker, fake.publicKey, 1)]);
   record("a stranger (own key, own mint, 1 unit) creates the vault from the mandate hash alone", "OBSERVED", "-", `attacker ${attacker.publicKey.base58}`, sig);
-  await startAdapter();
-  const made = await adapter("POST", "/vaults", await vaultBody(m));
-  record("then the real adapter asks for the vault", "OBSERVED", "-", shown(made), null, await vaultView(m.id));
-  const p = await pay(m.id, "kutaisi-grocery", 5000);
-  record("payment through the adapter", p.body?.error?.details?.reason === "VAULT_STATE_MISMATCH", "422 SIGN_REFUSED VAULT_STATE_MISMATCH", shown(p));
-  const r = await adapter("POST", `/vaults/${m.id}/revoke`, {});
-  record("revoke by the real owner", r.status >= 300 ? "OBSERVED" : "FAIL", "refused", shown(r));
+
+  const ok: boolean[] = [];
+  await guarded("Gateway registration", async () => {
+    const reg = await call("POST", `${G}/mandates`, signed);
+    const codes = ((reg.body?.railErrors ?? []) as { code: string }[]).map((e) => e.code);
+    ok.push(record("Gateway registers the mandate and reports the taken vault", reg.status === 201 && codes.includes("VAULT_ADDRESS_TAKEN"), "201 with railErrors VAULT_ADDRESS_TAKEN", `HTTP ${reg.status} railErrors [${codes.join(",")}]`));
+    const audit = (await call("GET", `${G}/audit?mandateId=${m.id}`)).body;
+    const logged = Array.isArray(audit) && audit.some((e: any) => e.type === "rail.failed" && e.payload?.code === "VAULT_ADDRESS_TAKEN");
+    ok.push(record("the audit chain records rail.failed VAULT_ADDRESS_TAKEN", logged, "a rail.failed entry with payload.code VAULT_ADDRESS_TAKEN", `${Array.isArray(audit) ? audit.length : "no"} audit entries, entry found: ${logged}`));
+    const d = await authorize(await cart(m.id, "kutaisi-grocery", 1000, 4000));
+    ok.push(record("solana payment through the Gateway (R-VAULT)", d.decision === "BLOCK" && reasonCodes(d).includes("VAULT_ADDRESS_TAKEN"), "BLOCK VAULT_ADDRESS_TAKEN", `${d.decision} [${reasonCodes(d).join(",")}]`));
+  });
+  await guarded("adapter", async () => {
+    const made = await adapter("POST", "/vaults", await vaultBody(m));
+    const owned = made.body?.error?.details?.owner === attacker.publicKey.base58;
+    ok.push(record("the real adapter asks for the vault", failedWith(made, 409, "VAULT_ADDRESS_TAKEN") && owned, "409 VAULT_ADDRESS_TAKEN naming the stranger as owner", `${shown(made)}; reported owner ${made.body?.error?.details?.owner ?? "none"}`));
+    const read = await adapter("GET", `/vaults/${m.id}`);
+    ok.push(record("reading the vault (adapter)", failedWith(read, 409, "VAULT_ADDRESS_TAKEN"), "409 VAULT_ADDRESS_TAKEN, the stranger's vault is not shown as ours", shown(read)));
+    const p = await pay(m.id, "kutaisi-grocery", 5000);
+    ok.push(record("payment through the adapter", p.body?.error?.details?.reason === "VAULT_STATE_MISMATCH", "422 SIGN_REFUSED VAULT_STATE_MISMATCH", shown(p)));
+    const r = await adapter("POST", `/vaults/${m.id}/revoke`, {});
+    ok.push(record("revoke by the real owner (adapter)", failedWith(r, 409, "VAULT_ADDRESS_TAKEN"), "409 VAULT_ADDRESS_TAKEN, nothing sent (a stranger's vault is not ours to close)", shown(r)));
+  });
   let own = "created";
   try {
     await rpc.sendAndConfirm(owner, [create(owner, mint, m.budgetTetri)]);
   } catch (e) {
     own = e instanceof TxError ? programErrorName(e.err, e.logs) : String(e);
   }
-  record("the real owner creates the vault directly", "OBSERVED", "-", own);
-  const v = await vaultView(m.id);
-  const confirmed = v.owner === attacker.publicKey.base58 && made.body?.existing === true && own === "AccountAlreadyExists";
-  record("FINDING: anyone who knows the mandate hash can take the vault first", confirmed ? "CONFIRMED" : "NOT REPRODUCED", "-", `vault owner is the stranger; POST /vaults answered existing:true; the real vault cannot be created; the adapter refused to pay from it`, null, v);
+  record("the real owner creates the vault directly (limit of detection: needs a program change)", "OBSERVED", "AccountAlreadyExists: the real vault can never be created at that address (AUDIT.md follow-up for Luka)", own, null, await vaultView(m.id));
+  record("REGRESSION: a taken vault address is detected and reported, never trusted", ok.length === 7 && ok.every(Boolean), "registration, audit, Gateway BLOCK and every adapter answer as above", `${ok.filter(Boolean).length} of 7 checks passed; the stranger's vault is left alone`);
+}
+
+/** PR #18: with the Gateway down the adapter pays nothing and creates nothing (fail closed). */
+async function gatewayDownCheck() {
+  section = "fails closed: Gateway down";
+  const m = await register({ budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
+  await ensureVault(m);
+  const before = await vaultView(m.id);
+  const down: boolean[] = [];
+  await stop("gateway");
+  try {
+    // call(), not adapter(): a 502 is the expected answer here and must not be retried.
+    const p = await call("POST", `${A}/payments`, { orderId: newId("ord"), mandateId: m.id, merchantId: "kutaisi-grocery", amountTetri: 1000 });
+    down.push(record("payment with the Gateway down (adapter)", failedWith(p, 502, "GATEWAY_UNREACHABLE"), "502 GATEWAY_UNREACHABLE, nothing signed", shown(p)));
+    const v = await call("POST", `${A}/vaults`, await vaultBody(m));
+    down.push(record("vault creation with the Gateway down (adapter)", failedWith(v, 502, "GATEWAY_UNREACHABLE"), "502 GATEWAY_UNREACHABLE, nothing sent", shown(v)));
+  } catch (e) {
+    record("adapter with the Gateway down", false, "the adapter answers 502", e instanceof Error ? e.message : String(e));
+  } finally {
+    await start("gateway", "gateway", 4000, "gateway");
+  }
+  const after = await vaultView(m.id);
+  record("no money moved while the Gateway was down", down.length === 2 && after.spentTetri === before.spentTetri, `spent unchanged at ${before.spentTetri}`, `spent ${before.spentTetri} -> ${after.spentTetri}`, null, after);
+  await adapter("POST", `/vaults/${m.id}/revoke`, {});
 }
 
 async function main(): Promise<number> {
@@ -339,24 +404,25 @@ async function main(): Promise<number> {
     const late = await register({ budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
     await call("POST", `${G}/mandates/${late.id}/revoke`, {});
     const lateAt = Date.now();
-    const squatted = await register({ budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
-    await guarded("front run", () => frontRunFinding(squatted)); // starts the adapter
+    await guarded("front run", frontRunCheck); // starts the adapter
     if (!children.has("solana-adapter")) await startAdapter();
     await guarded("core flow", coreFlow);
-    await guarded("split payments", splitFinding);
+    await guarded("split payments", splitCheck);
     section = "audit: vault for a revoked mandate (right after revoke)";
     await guarded("revoked, immediately", async () => {
       await stop("solana-adapter");
       const quick = await register({ budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
       await call("POST", `${G}/mandates/${quick.id}/revoke`, {});
       await startAdapter();
-      await revokedFinding("right after revoke", quick);
+      await revokedCheck("right after revoke", quick);
     });
     section = "audit: vault for a revoked mandate (after the Gateway confirmed)";
     await guarded("revoked, after the grace period", async () => {
       await sleep(Math.max(0, lateAt + 4 * 60_000 - Date.now()));
-      await revokedFinding("after the Gateway confirmed 'no_vault'", late);
+      await revokedCheck("after the Gateway confirmed 'no_vault'", late);
     });
+    // Last: restarting the Gateway must not disturb the revocation retries the two cases above wait for.
+    await guarded("Gateway down", gatewayDownCheck);
   } finally {
     for (const name of [...children.keys()].reverse()) await stop(name);
   }
@@ -364,7 +430,8 @@ async function main(): Promise<number> {
   const out = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? path.join(dataDir, "results.json");
   writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), mint: pub.devgelMint, owner: pub.owner.wallet, rows }, null, 2));
   writeFileSync(out.replace(/\.json$/, "") + ".log", logs.join("\n"));
-  console.log(`\n${rows.length} records, ${bad} FAIL. owner spent ${(solBefore - (await balance(owner.publicKey.base58))) / 1e9} SOL. results: ${out}`);
+  const count = (v: string) => rows.filter((r) => r.verdict === v).length;
+  console.log(`\n${rows.length} records (${count("PASS")} PASS, ${count("OBSERVED")} OBSERVED), ${bad} FAIL. owner spent ${(solBefore - (await balance(owner.publicKey.base58))) / 1e9} SOL. results: ${out}`);
   return bad ? 1 : 0;
 }
 
