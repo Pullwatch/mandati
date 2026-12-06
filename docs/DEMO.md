@@ -1,6 +1,6 @@
 # Mandati: judge script
 
-Three minutes in the web app, then a failure walk-through. Amounts and outcomes below are what the same page functions and routes returned against the running stack on 2026-12-06 (commit `975158a`, no devnet keys). **UNVERIFIED:** nobody timed a person clicking through this script, and it was not re-clicked in a browser for this revision ([STATUS-K2.md](../STATUS-K2.md) records an earlier browser check of these pages).
+Three minutes in the web app, then a failure walk-through. Amounts and outcomes below are what the same page functions and routes returned against the running stack on 2026-12-06 (commit `9a75c87` where re-run, otherwise `975158a`; no devnet keys on this machine). **UNVERIFIED:** nobody timed a person clicking through this script, and it was not re-clicked in a browser for this revision ([STATUS-K2.md](../STATUS-K2.md) records an earlier browser check of these pages).
 
 Georgian lines are taken from the app's own text. They have not been proofread by a native speaker.
 
@@ -61,7 +61,7 @@ The app is Georgian first. Some buttons carry both languages, for example "გ�
 - **Click:** step 4, "გაშვება · Run step".
 - **Expect without keys:** "PASS · part NOT RUN". The application stops it (`BUDGET_EXCEEDED` at the Gateway, `CAP_EXCEEDED` at the bank); the Solana side says NOT RUN.
 - **Say:** "Now try to overspend, including going straight to the bank. The Gateway blocks it, and the bank has its own cap. The chain part is not shown on this machine, and the page says so."
-- **Say with keys:** "And the vault on devnet refuses it too." Only say this if the row shows PASS, and name what refused it: the program or the adapter. **UNVERIFIED** on devnet through this page.
+- **Say with keys:** "And the vault on devnet refuses it too." Only say this if the row shows PASS, and name what refused it: the program or the adapter. On devnet the refusals were recorded from scripts and the red team (README, 2026-12-06, koiafk's own keys and a test mint); **UNVERIFIED** through this page.
 - **Georgian:** ბიუჯეტზე მეტის დახარჯვის მცდელობა, ბანკთან პირდაპირ მისვლაც.
 - **Real:** Gateway rule. **Mock:** the bank cap; real TBC has no per-mandate cap.
 
@@ -84,7 +84,7 @@ The app is Georgian first. Some buttons carry both languages, for example "გ�
 ### 2:45 - 3:00. Proof, and the honest close
 
 - **Click:** "ამ მანდატის მტკიცებულება" (proof for this mandate) under step 6.
-- **Say:** "Each item is labelled: verifiable on chain, or only our word. The vault program is deployed on Solana devnet; the transactions are linked in the README. The bank is our simulator, not TBC, and DEVGEL is a test token."
+- **Say:** "Each item is labelled: verifiable on chain, or only our word. The vault program is deployed on Solana devnet; the transactions are linked in the README. The bank is our simulator, not TBC, and the token is a test token, not a lari stablecoin. Our own audit found three problems; the README says which are fixed and which are not."
 - **Georgian:** თქვენი ხელმოწერიდან გადახდამდე: რა მოხდა და სად შეგიძლიათ გადაამოწმოთ.
 - **Real:** signature check in the browser, audit verify. **Without keys:** vault and receipts show UNAVAILABLE.
 
@@ -92,7 +92,7 @@ The app is Georgian first. Some buttons carry both languages, for example "გ�
 
 `pnpm demo:rehearse` performs a nine-step, three-minute variant against the running services and prints the presenter's English lines with REAL and MOCK for each step. It includes the price jump (`STEP_UP PRICE_CHANGED`, shop quotes 17.00 ₾ against a cart of 14.00 ₾), which the `/demo` page does not. Its baskets differ from the web page's (groceries 5.70 ₾, pharmacy 87.50 ₾). Devnet steps run only with keys; otherwise it tells the presenter to say that the chain lock is not being shown.
 
-Run at real speed on 2026-12-06 without keys: 3:00 of 3:00, 11 checks PASS, the devnet check NOT RUN. If the browser fails on stage, use this.
+Run at real speed on 2026-12-06 at `975158a`, without keys (not re-run at `9a75c87`): 3:00 of 3:00, 11 checks PASS, the devnet check NOT RUN. If the browser fails on stage, use this.
 
 ## Failure walk-through
 
@@ -139,7 +139,7 @@ node -e "const id=require('./scripts/dev/.state.json').mandateId; fetch('http://
 
 Observed: `402 CAP_EXCEEDED` from the **mock** bank. A hold under the cap would be accepted, even for the hostile shop: the simulator checks only amount and expiry.
 
-On devnet (needs keys; **not run** for this revision):
+On devnet (needs keys; **not run on this machine**; the same refusal passed in the red team with koiafk's own keys on 2026-12-06, see the README):
 
 ```
 node scripts/dev/demo.ts mandate --rails "tbc,solana"
