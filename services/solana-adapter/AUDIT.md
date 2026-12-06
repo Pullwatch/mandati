@@ -2,6 +2,8 @@
 
 Read from source only. `lib.rs` / `state.rs` = `programs/mandate_vault/programs/mandate_vault/src/`. Nothing was run against devnet, and it was not checked that the deployed binary matches this source.
 
+**Update, same day:** findings 2 (splitting) and 3 (vault taken first) below, and "`POST /vaults` creates a vault for a revoked mandate", were later **CONFIRMED on devnet** with a second set of keys and a test mint. Evidence: STATUS-L2.md, "devnet verified with koiafk's own keys".
+
 ## How a `pay` transaction is built and signed
 
 1. `POST /payments` (`src/app.ts:279`) validates the body, loads the Gateway's mandate and verifies its signature (`src/app.ts:86`), then reads the vault.
