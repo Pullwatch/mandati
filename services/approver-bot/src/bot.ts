@@ -9,6 +9,8 @@ export type BotDeps = {
   telegram: TelegramApi | null;
   chatId: string;
   gatewayUrl: string;
+  /** Sent to the Gateway with every decision when it requires one (APPROVER_TOKEN). */
+  approverToken?: string;
   fetch?: typeof fetch;
   log?: (msg: string) => void;
 };
@@ -44,7 +46,7 @@ export function createBot(deps: BotDeps) {
     try {
       res = await doFetch(`${deps.gatewayUrl}/approvals/${approvalId}/decide`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...(deps.approverToken ? { "x-approver-token": deps.approverToken } : {}) },
         body: JSON.stringify({ approve, decidedBy }),
         signal: AbortSignal.timeout(15_000),
       });
@@ -53,6 +55,10 @@ export function createBot(deps: BotDeps) {
       return "error";
     }
     if (res.status === 409) return "already";
+    if (res.status === 401 || res.status === 403) {
+      log(`gateway refused the decision for ${approvalId} (${res.status}): APPROVER_TOKEN here is missing or differs from the Gateway's`);
+      return "error";
+    }
     if (!res.ok) {
       log(`gateway ${res.status} for ${approvalId}: ${await res.text().catch(() => "")}`);
       return "error";

@@ -5,7 +5,15 @@ import { httpOutbound } from "./rails.ts";
 import { openStore } from "./store.ts";
 
 const PORT = 4000;
+// This machine only unless HOST says otherwise: the services have no login.
+const HOSTNAME = process.env.HOST?.trim() || "127.0.0.1";
 const store = openStore(path.join(".", "data", "gateway.db"));
-const app = createApp({ store, outbound: httpOutbound() });
+const approverToken = process.env.APPROVER_TOKEN?.trim() || undefined;
+if (!approverToken) console.warn("[gateway] WARNING: APPROVER_TOKEN is not set: anyone who can reach this port can approve payments");
+const app = createApp({ store, outbound: httpOutbound(), ...(approverToken ? { approverToken } : {}) });
 
-serve({ fetch: app.fetch, port: PORT }, (info) => console.log(`[gateway] listening on http://localhost:${info.port}`));
+serve({ fetch: app.fetch, port: PORT, hostname: HOSTNAME }, (info) => {
+  console.log(`[gateway] listening on http://localhost:${info.port}`);
+  // Revocations the rails had not confirmed when the Gateway last stopped.
+  void app.revoker.reconcileAll();
+});

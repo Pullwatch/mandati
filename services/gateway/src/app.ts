@@ -22,10 +22,13 @@ import {
   verifySignedMandate,
 } from "@mandati/shared";
 import type { AuditDraft, Order as OrderT, Reason } from "@mandati/shared";
+import { APPROVER_HEADER, tokenMatches } from "./auth.ts";
 import { createKeyedLock } from "./lock.ts";
 import { MERCHANTS, httpQuote } from "./merchants.ts";
 import type { QuoteFn } from "./merchants.ts";
 import type { Outbound } from "./rails.ts";
+import { createRevoker } from "./revocation.ts";
+import type { RevocationRecord, RevokerDeps } from "./revocation.ts";
 import { evaluate } from "./rules.ts";
 import type { Store } from "./store.ts";
 
@@ -55,9 +58,18 @@ const TRANSITIONS: Record<OrderT["status"], OrderT["status"][]> = {
 
 const APPROVAL_TTL_MS = 15 * 60 * 1000;
 
-export type GatewayDeps = { store: Store; outbound: Outbound; quote?: QuoteFn; now?: () => Date };
+export type GatewayDeps = {
+  store: Store;
+  outbound: Outbound;
+  quote?: QuoteFn;
+  now?: () => Date;
+  /** When set, deciding an approval needs this value in the x-approver-token header. */
+  approverToken?: string;
+  /** Retry timing of revocations; tests pass their own. */
+  revocation?: Pick<RevokerDeps, "retryDelaysMs" | "noVaultGraceMs" | "schedule" | "log">;
+};
 
-type ErrStatus = 400 | 403 | 404 | 409 | 500;
+type ErrStatus = 400 | 401 | 403 | 404 | 409 | 500;
 
 export function createApp(deps: GatewayDeps) {
   const { store, outbound } = deps;
@@ -112,6 +124,34 @@ export function createApp(deps: GatewayDeps) {
 
   const reasonCodes = (reasons: Reason[]) => reasons.map((r) => r.code);
 
+  const revoker = createRevoker({ store, rails: outbound, now, withLock, audit, saveOrder, ...deps.revocation });
+
+  /** What GET /mandates/:id/revocation answers. `confirmed` only when every rail of the mandate has confirmed. */
+  function revocationView(mandateId: string, revoked: boolean, record: RevocationRecord | undefined) {
+    const confirmed = revoked && !!record?.confirmedAt;
+    return {
+      mandateId,
+      status: !revoked ? "not_revoked" : confirmed ? "confirmed" : "pending",
+      requestedAt: record?.requestedAt ?? null,
+      confirmedAt: confirmed ? record!.confirmedAt : null,
+      attempts: record?.attempts ?? 0,
+      nextAttemptAt: record?.nextAttemptAt ?? null,
+      // Approvals still open cannot pay any more: a late "yes" is blocked with MANDATE_REVOKED.
+      pendingApprovals: store.listOrders(mandateId).filter((o) => o.status === "pending_approval").length,
+      rails: {
+        tbc: record?.tbc
+          ? {
+              ...record.tbc,
+              // Said out loud: the simulator cannot withdraw a cap, so a direct hold under it is still accepted
+              // until the mandate expires (it is released on the next revocation pass).
+              capClosed: false,
+            }
+          : null,
+        solana: record?.solana ?? null,
+      },
+    };
+  }
+
   // ---------- health ----------
   app.get("/health", (c) => c.json({ ok: true, service: "gateway", mode: "real" }));
 
@@ -161,19 +201,35 @@ export function createApp(deps: GatewayDeps) {
 
   app.post("/mandates/:mandateId/revoke", async (c) => {
     const id = c.req.param("mandateId");
-    const rails = await withLock(id, async () => {
+    // Waits for a payment of this mandate that is in flight, so its hold exists before the rails are cleared.
+    const found = await withLock(id, async () => {
       const row = store.getMandate(id);
-      if (!row) return null;
+      if (!row) return false;
       if (row.status !== "revoked") {
         store.setMandateStatus(id, "revoked");
         await audit({ type: "mandate.revoked", mandateId: id, refId: id, payload: {} });
       }
-      return row.signed.mandate.rails;
+      return true;
     });
-    if (!rails) return fail(c, 404, "MANDATE_NOT_FOUND", `unknown mandate ${id}`);
-    // Lock #2 follows: the vault is revoked on-chain too (repeat calls are harmless, so a failed one can be retried).
-    await outbound.revokeRails({ mandateId: id, rails });
+    if (!found) return fail(c, 404, "MANDATE_NOT_FOUND", `unknown mandate ${id}`);
+    // The rails follow: bank holds are released and the vault is revoked, retried until both confirm.
+    // GET /mandates/:id/revocation says how far that is.
+    await revoker.run(id);
     return c.json({ mandateId: id, status: "revoked" });
+  });
+
+  app.get("/mandates/:mandateId/revocation", async (c) => {
+    const id = c.req.param("mandateId");
+    const row = store.getMandate(id);
+    if (!row) return fail(c, 404, "MANDATE_NOT_FOUND", `unknown mandate ${id}`);
+    const revoked = row.status === "revoked";
+    let record = revoked ? store.getRevocation(id) : undefined;
+    // A confirmation is only as good as the bank's list today: if a hold appeared since, run another pass.
+    if (record?.confirmedAt && record.tbc) {
+      const open = await outbound.listHolds(id).then((h) => h.some((x) => x.mandateId === id && x.status === "held"), () => false);
+      if (open) record = await revoker.run(id);
+    }
+    return c.json(revocationView(id, revoked, record));
   });
 
   // ---------- payments ----------
@@ -285,6 +341,12 @@ export function createApp(deps: GatewayDeps) {
   });
 
   app.post("/approvals/:approvalId/decide", async (c) => {
+    // Checked first: a caller without the token learns nothing about which approvals exist.
+    if (deps.approverToken) {
+      const given = c.req.header(APPROVER_HEADER);
+      if (!given) return fail(c, 401, "APPROVER_TOKEN_REQUIRED", `deciding an approval needs the ${APPROVER_HEADER} header`);
+      if (!tokenMatches(deps.approverToken, given)) return fail(c, 403, "APPROVER_TOKEN_INVALID", "the approver token does not match");
+    }
     const body = await readBody(c, ApprovalDecision);
     if (!body.ok) return body.res;
     const id = c.req.param("approvalId");
@@ -353,6 +415,11 @@ export function createApp(deps: GatewayDeps) {
       const order = store.getOrder(ev.orderId)!.order;
       if (order.rail !== ev.rail) return { error: `order is on rail ${order.rail}` };
       if (order.status === ev.event && order.railRef === ev.railRef) return { order }; // replayed event
+      // A "held" that arrives after the same hold was already settled is old news, not a conflict.
+      if (ev.event === "held" && order.railRef === ev.railRef && ["released", "captured", "refunded"].includes(order.status)) return { order };
+      // The bank's callback for a hold the revocation released although the order never recorded it.
+      const releasedByRevocation = store.getRevocation(order.mandateId)?.tbc?.holds.some((h) => h.holdId === ev.railRef && h.state === "released");
+      if (ev.event === "released" && order.status === "failed" && releasedByRevocation) return { order };
       if (!TRANSITIONS[order.status].includes(ev.event)) return { error: `cannot go from ${order.status} to ${ev.event}` };
       const next = saveOrder(order, { status: ev.event, railRef: ev.railRef });
       await audit({
@@ -364,6 +431,8 @@ export function createApp(deps: GatewayDeps) {
       return { order: next };
     });
 
+    // A hold reported for a revoked mandate must not stay open, whatever the order says.
+    if (ev.rail === "tbc" && ev.event === "held" && store.getMandate(first.order.mandateId)?.status === "revoked") void revoker.run(first.order.mandateId);
     if ("error" in out) return fail(c, 409, "INVALID_TRANSITION", out.error!);
     return c.json(out);
   });
@@ -397,5 +466,5 @@ export function createApp(deps: GatewayDeps) {
     return fail(c, 500, "INTERNAL", "internal error");
   });
 
-  return app;
+  return Object.assign(app, { revoker });
 }

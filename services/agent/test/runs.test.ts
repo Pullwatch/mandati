@@ -28,7 +28,9 @@ async function stack(options: Options = {}) {
   const holds: string[] = [];
   const outbound: Outbound = {
     registerCaps: async () => {},
-    revokeRails: async () => {},
+    listHolds: async () => [],
+    releaseHold: async () => {},
+    revokeVault: async () => ({ state: "revoked" as const, signature: null }),
     pay: async (order) => (holds.push(order.merchantId), { ok: true, status: "held", railRef: `hold_${order.id}` }),
     notifyApprover: async () => {},
   };

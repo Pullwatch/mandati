@@ -59,14 +59,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): LoadResult {
   else missing.push(`${devnetFile} (run scripts/solana/setup-devnet.sh)`);
 
   const keysDir = env.MANDATI_KEYS || path.join(os.homedir(), "mandati-keys");
-  const keyFile = (envName: string, file: string) => (env[envName] ? fromRoot(env[envName]!) : path.join(keysDir, file));
+  const keyFile = (envName: string, file: string) => {
+    const set = env[envName];
+    if (!set) return path.join(keysDir, file);
+    const explicit = fromRoot(set);
+    // Early copies of .env.example pointed at ./.keys/, which nothing creates. Do not let that line hide the real keys.
+    if (path.normalize(set) !== path.join(".keys", file) || existsSync(explicit)) return explicit;
+    console.warn(`[solana-adapter] ${envName}=${set} does not exist (old .env.example line); using ${path.join(keysDir, file)}`);
+    return path.join(keysDir, file);
+  };
   const load = (envName: string, file: string): Keypair | undefined => {
     const f = keyFile(envName, file);
     if (!existsSync(f)) {
       missing.push(`${envName} (${f})`);
       return undefined;
     }
-    return loadKeypair(f);
+    try {
+      return loadKeypair(f);
+    } catch {
+      missing.push(`${envName} (${f} is not a readable Solana keypair file)`);
+      return undefined;
+    }
   };
   const owner = load("OWNER_KEYPAIR_PATH", "deployer.json");
   const agent = load("AGENT_KEYPAIR_PATH", "agent.json");

@@ -23,7 +23,9 @@ test("STEP_UP -> Telegram message -> press approve -> order held", async () => {
 
   const outbound: Outbound = {
     registerCaps: async () => {},
-    revokeRails: async () => {},
+    listHolds: async () => [],
+    releaseHold: async () => {},
+    revokeVault: async () => ({ state: "revoked" as const, signature: null }),
     pay: async () => ({ ok: true, status: "held", railRef: "hold_e2e" }),
     notifyApprover: async (a) => void (await bot.notify(a)),
   };

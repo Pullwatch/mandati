@@ -113,7 +113,14 @@ const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 
 /** Solana CLI keypair file: JSON array of 64 bytes (32-byte seed, then 32-byte public key). */
 export function loadKeypair(file: string): Keypair {
-  const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
+  const text = readFileSync(file, "utf8");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    // The parser's own message quotes the file, which may be key material.
+    throw new Error(`${file}: not a Solana keypair file`);
+  }
   if (!Array.isArray(raw) || raw.length !== 64) throw new Error(`${file}: not a Solana keypair file`);
   const bytes = Uint8Array.from(raw as number[]);
   return keypairFromSeed(bytes.slice(0, 32), bytes.slice(32));
