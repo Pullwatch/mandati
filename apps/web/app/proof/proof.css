@@ -1,0 +1,48 @@
+/* Proof: one column, phone first; each link of the chain is a sheet from the passbook. */
+.proof { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.proof-head { display: grid; gap: 0.8rem; }
+.proof-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.7rem; align-items: end; max-width: 34rem; }
+.wallet .proof-pick input { font-family: ui-monospace, Consolas, monospace; font-size: 0.95rem; }
+.tag-key { margin: 0; display: grid; gap: 0.45rem; font-size: 0.8125rem; color: var(--ink-2); }
+.tag-key div { display: grid; gap: 0.2rem; justify-items: start; }
+.tag-key dd { margin: 0; }
+
+.tag { display: inline-block; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; line-height: 1; padding: 0.25rem 0.4rem; border-radius: 3px; white-space: nowrap; }
+.tag-chain { background: var(--vine); color: #fff; }
+.tag-local { border: 1px solid var(--ink-2); color: var(--ink-2); }
+
+.wallet .links { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.link { gap: 0.9rem; align-content: start; min-width: 0; }
+.link > h2 { display: flex; align-items: center; gap: 0.65rem; }
+.link-no { flex: none; width: 1.9rem; height: 1.9rem; border: 1.5px solid var(--wine); border-radius: 50%; display: grid; place-items: center; color: var(--wine); font-size: 0.95rem; }
+
+.link dl { margin: 0; display: grid; min-width: 0; }
+.ev { display: grid; gap: 0.25rem; padding: 0.55rem 0; border-top: 1px solid var(--line); min-width: 0; }
+.ev dt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--ink-2); }
+.ev dd { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.7rem; align-items: baseline; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.ev dd > span { min-width: 0; }
+.wallet .mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem; font-weight: 500; overflow-wrap: anywhere; }
+.ev .ext { flex-basis: 100%; font-family: var(--font-sans), system-ui, sans-serif; font-size: 0.85rem; }
+
+.match { font-family: var(--font-sans), system-ui, sans-serif; font-size: 0.75rem; padding: 0.05rem 0.5rem; border-radius: 999px; }
+.match-match, .check-match { --tone: var(--vine); --tone-wash: var(--vine-wash); }
+.match-mismatch, .check-mismatch { --tone: var(--red); --tone-wash: var(--red-wash); }
+.match-unknown, .check-unknown { --tone: var(--amber); --tone-wash: var(--amber-wash); }
+.match { background: var(--tone-wash); color: var(--tone); }
+.check { display: grid; gap: 0.1rem; background: var(--tone-wash); color: var(--tone); border-radius: 8px; padding: 0.65rem 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
+.check span { font-weight: 500; }
+
+.gap { display: grid; gap: 0.4rem; border: 2px dashed var(--amber); border-radius: 8px; background: var(--amber-wash); padding: 0.85rem 0.95rem; overflow-wrap: anywhere; }
+.gap strong { color: var(--amber); letter-spacing: 0.04em; }
+
+.entry { display: grid; gap: 0.5rem; border-top: 2px solid var(--ink); padding-top: 0.7rem; min-width: 0; }
+.entry > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.wallet .decisions { display: grid; gap: 0.5rem; }
+.decisions li { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center; }
+.reason { font-size: 0.875rem; flex-basis: 100%; overflow-wrap: anywhere; }
+
+@media (min-width: 52rem) {
+  .proof { gap: 2rem; }
+  .tag-key div { grid-template-columns: 11rem 1fr; align-items: start; }
+  .wallet .links { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}

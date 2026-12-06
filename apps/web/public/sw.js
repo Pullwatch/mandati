@@ -1,6 +1,6 @@
 // App shell cache so the installed app opens offline. Money data (/api) and /control are never cached.
-const CACHE = "mandati-shell-v1";
-const PAGES = ["/", "/shop", "/orders"];
+const CACHE = "mandati-shell-v2";
+const PAGES = ["/", "/shop", "/orders", "/proof"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PAGES)).then(() => self.skipWaiting()));
