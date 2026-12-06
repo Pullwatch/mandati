@@ -1,14 +1,15 @@
 /* Attack Lab: shared wallet surfaces, sized up so a result reads from the back of a room. */
 .lab h1 small, .lab h2 small, .lab h3 small, .lab .verdict small, .lab .probe-layer small { display: block; font-family: var(--font); font-size: max(0.55em, 0.8125rem); font-weight: 500; color: var(--ink-2); }
-.lab-intro { display: grid; gap: 0.7rem; }
+.lab-page { display: grid; gap: 1.5rem; min-width: 0; }
+.lab-intro { display: grid; gap: 0.75rem; max-width: 52rem; }
 .wallet .attacks { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
 .attack { gap: 0.9rem; align-content: start; }
 .attack p > span { display: block; }
 .attack-head { display: flex; gap: 0.85rem; align-items: flex-start; }
-.attack-no { flex: none; width: 2.4rem; height: 2.4rem; border: 1px solid var(--accent); border-radius: 50%; display: grid; place-items: center; color: var(--accent); font-family: var(--font); font-weight: 700; }
+.attack-no { flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-sm); background: var(--accent-wash); display: grid; place-items: center; color: var(--accent); font-family: var(--font); font-weight: 700; }
 .attack .btn { width: 100%; }
 
-.result { --tone: var(--ink-2); --tone-wash: #e2e8e7; display: grid; gap: 1.1rem; border-top: 1px solid var(--line); padding-top: 1rem; min-width: 0; }
+.result { --tone: var(--ink-2); --tone-wash: var(--bg); display: grid; gap: 1.1rem; border-top: 1px solid var(--line); padding-top: 1rem; min-width: 0; }
 .result-stopped { --tone: var(--ok); --tone-wash: var(--ok-wash); }
 .result-failed { --tone: var(--no); --tone-wash: var(--no-wash); }
 .result-not_run { --tone: var(--wait); --tone-wash: var(--wait-wash); }
@@ -38,7 +39,7 @@
 
 @media (min-width: 52rem) {
   .wallet:has(.lab) > main { max-width: 72rem; }
-  .wallet .attacks { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .wallet .attacks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; align-items: start; }
   /* A card with a result takes the full width, for the projector. */
   .attack:has(.result) { grid-column: 1 / -1; font-size: 1.1rem; }
 }

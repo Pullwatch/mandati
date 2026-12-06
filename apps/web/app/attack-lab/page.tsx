@@ -11,6 +11,9 @@ import { AUDIT_STATUS, CODE_FROM, LAB, LAYER, PROBE_STATUS, SCENARIO_TEXT, VERDI
 import { REASON, t } from "../../lib/text.ts";
 import type { Text } from "../../lib/text.ts";
 
+/** Result pill: stopped is the safe outcome (green), not stopped is red, not run is amber. */
+const VERDICT_TONE: Record<RunResult["verdict"], "ok" | "no" | "wait"> = { stopped: "ok", failed: "no", not_run: "wait" };
+
 /** Georgian large, English under it, so a mixed room can read both. */
 function Both({ x }: { x: Text }) {
   return (
@@ -108,6 +111,9 @@ export default function AttackLabPage() {
                 <div className="attack-head">
                   <span className="attack-no">{n + 1}</span>
                   <h2><Both x={SCENARIO_TEXT[id].name} /></h2>
+                  {reply ? (
+                    <span className={`pill pill-${reply.ok ? VERDICT_TONE[reply.result.verdict] : "wait"}`} lang="en">{(reply.ok ? VERDICT[reply.result.verdict] : VERDICT.not_run).en}</span>
+                  ) : null}
                 </div>
                 <p>{t(SCENARIO_TEXT[id].attack)}<span className="muted small" lang="en">{SCENARIO_TEXT[id].attack.en}</span></p>
                 <button type="button" className="btn btn-primary btn-sign" disabled={busy !== null} onClick={() => void fire(id)}>

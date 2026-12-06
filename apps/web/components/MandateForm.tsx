@@ -11,7 +11,7 @@ import type { MandateDraft } from "../lib/mandate.ts";
 import { CATEGORY, PROBLEMS, RAIL, UI, t } from "../lib/text.ts";
 import { LimitRuler } from "./Ruler.tsx";
 import { Seal } from "./Seal.tsx";
-import { Failure, Notice } from "./ui.tsx";
+import { Failure, Notice, PageHead } from "./ui.tsx";
 
 const CATEGORIES: Category[] = ["pharmacy", "grocery"];
 const RAILS: Rail[] = ["tbc", "solana"];
@@ -57,12 +57,8 @@ export function MandateForm({ onSigned }: { onSigned: () => void }) {
   }
 
   return (
-    <div className="split">
-      <div className="intro">
-        <h1>{t(UI.mandateHeading)}</h1>
-        <p className="lead">{t(UI.mandateLead)}</p>
-        <Seal hash={null} state="blank" label={t(UI.fingerprint)} />
-      </div>
+    <div className="page page-form">
+      <PageHead title={t(UI.mandateHeading)} sub={t(UI.mandateLead)} action={<Seal hash={null} state="blank" label={t(UI.fingerprint)} />} />
 
       <form className="sheet" onSubmit={submit} noValidate>
         <section className="onboard how-much" aria-labelledby="how-much">

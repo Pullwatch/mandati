@@ -11,7 +11,7 @@ import { usePoll } from "./hooks.ts";
 import { RevokeButton } from "./Revoke.tsx";
 import { SpendRuler } from "./Ruler.tsx";
 import { Seal } from "./Seal.tsx";
-import { Chip, Failure, Loading } from "./ui.tsx";
+import { Chip, Failure, Loading, PageHead } from "./ui.tsx";
 
 export function MandateDocument({ session, fresh }: { session: Session; fresh: boolean }) {
   const m = session.signed.mandate;
@@ -21,14 +21,41 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
   const family = readFamily(m.note);
   const note = family ? family.note : m.note;
 
-  return (
-    <div className="split">
-      <div className="intro">
-        <h1>{formatGel(m.budgetTetri)}</h1>
-        <p className="lead">{m.allowedCategories.map((c) => t(CATEGORY[c])).join(", ")}. {t(UI.stepUp)}: {formatGel(m.stepUpAboveTetri)}.</p>
-        <Seal hash={session.mandateHash} state={status === "revoked" || status === "expired" ? "void" : "active"} label={t(UI.fingerprint)} draw={draw} />
-      </div>
+  const goShop = status === "active" ? <Link href="/shop" className="btn btn-primary">{t(UI.goShop)}</Link> : null;
+  const pct = (part: number) => `${m.budgetTetri > 0 ? Math.round(Math.min(100, Math.max(0, (part / m.budgetTetri) * 100))) : 0}% ${t(UI.of)}`;
 
+  return (
+    <div className="page">
+      <PageHead
+        title={t(UI.navMandate)}
+        sub={<>{m.allowedCategories.map((c) => t(CATEGORY[c])).join(", ")}. {t(UI.stepUp)}: {formatGel(m.stepUpAboveTetri)}.</>}
+        action={goShop}
+      />
+
+      <ul className="stats">
+        <li className="stat">
+          <span className="stat-label">{t(UI.budget)}</span>
+          <b className="stat-value">{formatGel(m.budgetTetri)}</b>
+          <span className="pill">{t(UI.stepUp)}: {formatGel(m.stepUpAboveTetri)}</span>
+        </li>
+        <li className="stat">
+          <span className="stat-label">{t(UI.spent)}</span>
+          <b className="stat-value">{view.data ? formatGel(view.data.spentTetri) : "…"}</b>
+          {view.data ? <span className="pill">{pct(view.data.spentTetri)}</span> : null}
+        </li>
+        <li className="stat">
+          <span className="stat-label">{t(UI.held)}</span>
+          <b className="stat-value">{view.data ? formatGel(view.data.heldTetri) : "…"}</b>
+          {view.data ? <span className="pill">{pct(view.data.heldTetri)}</span> : null}
+        </li>
+        <li className="stat stat-key">
+          <span className="stat-label">{t(UI.left)}</span>
+          <b className="stat-value">{view.data ? formatGel(view.data.remainingBudgetTetri) : "…"}</b>
+          {view.data ? <span className="pill">{pct(view.data.remainingBudgetTetri)}</span> : null}
+        </li>
+      </ul>
+
+      <div className="split split-doc">
       <article className="sheet">
         <div className="sheet-head">
           <div>
@@ -58,7 +85,6 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
 
         {status === "active" ? (
           <>
-            <Link href="/shop" className="btn btn-primary">{t(UI.goShop)}</Link>
             <Link href={`/proof?mandate=${m.id}`} className="btn btn-quiet">{t(UI.seeProof)}</Link>
             <RevokeButton session={session} onDone={view.refresh} />
             <p className="muted small">{t(UI.newMandateWarn)}</p>
@@ -68,6 +94,12 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
           <button type="button" className="btn btn-primary" onClick={() => setSession(null)}>{t(UI.newMandate)}</button>
         ) : null}
       </article>
+
+      <aside className="seal-card">
+        <Seal hash={session.mandateHash} state={status === "revoked" || status === "expired" ? "void" : "active"} label={t(UI.fingerprint)} draw={draw} />
+        <p className="muted small" aria-hidden="true">{t(UI.fingerprint)}</p>
+      </aside>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { PART_NAME, STATE_NAME, STATUS_TEXT, StackStatus } from "../lib/status.ts";
 import { t } from "../lib/text.ts";
 import { usePoll } from "./hooks.ts";
@@ -9,14 +10,23 @@ async function load(): Promise<StackStatus> {
   return StackStatus.parse(await res.json());
 }
 
-/** On every page: which services are real, mock or down, read live. Also registers the service worker. */
-export function StackBanner() {
-  const status = usePoll("stack-status", load, 10_000);
+/** Pages wrapped in the Shell: there the Shell shows the status in its top bar instead. */
+const SHELL_PATHS = new Set(["/", "/shop", "/orders", "/proof", "/attack-lab", "/demo", "/versus"]);
+
+/**
+ * On every page: which services are real, mock or down, read live. Also registers the service worker.
+ * placement "page" (root layout) steps aside on Shell pages; "bar" is the copy inside the Shell's top bar.
+ */
+export function StackBanner({ placement = "page" }: { placement?: "page" | "bar" }) {
+  const path = usePathname();
+  const hidden = placement === "page" && SHELL_PATHS.has(path);
+  const status = usePoll(hidden ? null : "stack-status", load, 10_000);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
   }, []);
 
+  if (hidden) return null;
   // A failed refresh hides the old chips: stale "real" labels would claim more than we know.
   if (status.error) return <aside className="stackbar stackbar-note" role="status">{t(STATUS_TEXT.unknown)}</aside>;
   if (!status.data) return <aside className="stackbar stackbar-note" role="status">{t(STATUS_TEXT.checking)}</aside>;

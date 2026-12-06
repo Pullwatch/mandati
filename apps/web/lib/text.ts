@@ -116,6 +116,16 @@ export const UI = {
   vaultOnProof: T("Solana-ს სეიფი და ქვითრები", "Solana vault and receipts"),
 } satisfies Record<string, Text>;
 
+/** Receipts table column headers. */
+export const TABLE = {
+  shop: T("მაღაზია", "Shop"),
+  items: T("კალათა", "Items"),
+  amount: T("თანხა", "Amount"),
+  decision: T("გადაწყვეტილება", "Decision"),
+  status: T("სტატუსი", "Status"),
+  time: T("დრო", "Time"),
+} satisfies Record<string, Text>;
+
 export const PROBLEMS: Record<DraftProblem, Text> = {
   name: T("ჩაწერეთ სახელი.", "Enter a name."),
   budget: T("ბიუჯეტი უნდა იყოს ნულზე მეტი თანხა, მაგალითად 250.", "Budget must be above zero."),
