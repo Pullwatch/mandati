@@ -5,9 +5,9 @@ import { SignedMandate, mandateHash } from "@mandati/shared";
 import type { Approval, Order } from "@mandati/shared";
 import { createApp, GatewayUnreachable, type GatewayClient } from "../src/app.ts";
 import type { Config, Merchant } from "../src/config.ts";
-import { associatedTokenAddress, pubkey, Reader, TxError, Writer, type Instruction, type Keypair, type Rpc } from "../src/solana.ts";
-import { DISCRIMINATORS, receiptAddress, vaultAddress } from "../src/vault.ts";
-import { randomKeypair } from "./helpers.ts";
+import { associatedTokenAddress, pubkey, TOKEN_PROGRAM, type Rpc } from "../src/solana.ts";
+import { decodeVault, receiptAddress, vaultAddress } from "../src/vault.ts";
+import { fakeChain, randomKeypair, spyKeypair, tokenData, vaultData } from "./helpers.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(import.meta.resolve(`@mandati/shared/fixtures/${name}`)), "utf8"));
 const signed = SignedMandate.parse(fixture("mandate.signed.json")); // 250 GEL, approval above 80 GEL, pharmacy+grocery, no merchant list
@@ -16,8 +16,8 @@ const HASH = await mandateHash(signed.mandate);
 
 function setup() {
   const owner = randomKeypair();
-  const agent = randomKeypair();
-  const approver = randomKeypair();
+  const agent = spyKeypair();
+  const approver = spyKeypair();
   const programId = pubkey(new Uint8Array(32).fill(42));
   const mint = pubkey(new Uint8Array(32).fill(43));
   const merchants = new Map<string, Merchant>();
@@ -27,62 +27,10 @@ function setup() {
   }
   const config: Config = { rpcUrl: "fake", cluster: "devnet", programId, mint, owner, ownerToken: pubkey(new Uint8Array(32).fill(44)), agent, approver, merchants };
 
-  // ---- fake chain: stores accounts, enforces the merchant list and the approver co-signature ----
-  const accounts = new Map<string, Uint8Array>();
-  const sent: { payer: string; ixs: Instruction[]; extra: string[] }[] = [];
-  const tokenOwner = new Map([...merchants.values()].map((m) => [m.tokenAccount.base58, m.wallet.base58]));
-  let down = false;
-  const rpc: Rpc = {
-    async getAccountData(a) {
-      if (down) throw new TxError("never", []);
-      return accounts.get(a.base58) ?? null;
-    },
-    async firstSignature(a) {
-      return accounts.has(a.base58) ? `sig-created-${a.base58.slice(0, 6)}` : null;
-    },
-    async sendAndConfirm(payer: Keypair, ixs: Instruction[], extra: Keypair[] = []) {
-      sent.push({ payer: payer.publicKey.base58, ixs, extra: extra.map((k) => k.publicKey.base58) });
-      const ix = ixs[0]!;
-      const disc = [...ix.data.subarray(0, 8)];
-      const refuse = (code: number) => {
-        throw new TxError({ InstructionError: [0, { Custom: code }] }, [`Program log: AnchorError ${code}`]);
-      };
-      if (disc.join() === DISCRIMINATORS.create_vault.join()) {
-        const r = new Reader(ix.data.subarray(8));
-        const hash = r.bytes(32);
-        const id = r.string();
-        const [budget, step, exp] = [r.u64(), r.u64(), r.i64()];
-        const [ag, ap] = [r.pubkey(), r.pubkey()];
-        const ms = Array.from({ length: r.u32() }, () => r.pubkey());
-        const w = new Writer().raw(DISCRIMINATORS.Vault).raw(payer.publicKey.bytes).raw(ag.bytes).raw(ap.bytes).raw(mint.bytes).raw(hash).string(id).u64(budget).u64(0).u64(step).i64(exp).u8(0).u32(ms.length);
-        for (const m of ms) w.raw(m.bytes);
-        accounts.set(ix.keys[1]!.pubkey.base58, w.u8(255).done());
-      } else if (disc.join() === DISCRIMINATORS.pay.join()) {
-        const r = new Reader(ix.data.subarray(8));
-        const orderId = r.string();
-        const amount = Number(r.u64());
-        const vaultKey = ix.keys[2]!.pubkey.base58;
-        const v = new Reader(accounts.get(vaultKey)!.subarray(8 + 32 * 4 + 32));
-        v.string();
-        v.u64();
-        v.u64();
-        const step = Number(v.u64());
-        v.i64();
-        v.u8();
-        const allowed = Array.from({ length: v.u32() }, () => v.pubkey().base58);
-        const merchantWallet = tokenOwner.get(ix.keys[4]!.pubkey.base58)!;
-        if (!allowed.includes(merchantWallet)) refuse(6003);
-        if (amount > step && !ix.keys[1]!.isSigner) refuse(6004);
-        accounts.set(ix.keys[6]!.pubkey.base58, new Writer().raw(DISCRIMINATORS.Receipt).raw(pubkey(vaultKey).bytes).string(orderId).raw(pubkey(merchantWallet).bytes).u64(amount).i64(1).u8(ix.keys[1]!.isSigner ? 1 : 0).u8(255).done());
-      } else if (disc.join() === DISCRIMINATORS.revoke.join()) {
-        const data = accounts.get(ix.keys[1]!.pubkey.base58)!;
-        // revoked flag: after disc, 5x32 bytes, the mandate id string, 3x u64 and an i64
-        const idLen = Buffer.from(data).readUInt32LE(8 + 32 * 5);
-        data[8 + 32 * 5 + 4 + idLen + 32] = 1;
-      }
-      return `sig-${sent.length}`;
-    },
-  };
+  const chain = fakeChain({ programId, mint });
+  const { accounts, sent } = chain;
+  for (const m of merchants.values()) accounts.set(m.tokenAccount.base58, { owner: TOKEN_PROGRAM.base58, data: tokenData(mint, m.wallet, 0n) });
+  const rpc: Rpc = chain.rpc;
 
   // ---- fake gateway ----
   const orders = new Map<string, Order>();
@@ -121,7 +69,7 @@ function setup() {
     }
   };
   const vaultBody = { mandateId: MND, mandateHash: HASH, budgetTetri: 25000, expiresAt: signed.mandate.expiresAt, allowedMerchants: [] };
-  return { config, call, sent, accounts, order, orders, approvals, vaultBody, logs, setGatewayDown: (v: boolean) => (gatewayDown = v), setDown: (v: boolean) => (down = v) };
+  return { config, chain, call, sent, accounts, agent, approver, order, orders, approvals, vaultBody, logs, setGatewayDown: (v: boolean) => (gatewayDown = v) };
 }
 
 test("unconfigured: health says what is missing, everything else 503", async () => {
@@ -197,18 +145,22 @@ test("payments: above threshold, approver co-signs only with a matching approved
 
   // pending approval: no co-signature, the program refuses
   t.order("ord_pharmacy00002", "kutaisi-pharmacy", 9430, "pending");
+  const sentBefore = t.sent.length;
+  const approverBefore = t.approver.signed;
   const pending = await t.call("POST", "/payments", { orderId: "ord_pharmacy00002", mandateId: MND, merchantId: "kutaisi-pharmacy", amountTetri: 9430 });
   assert.equal(pending.status, 422);
   assert.deepEqual([pending.body.error.code, pending.body.error.details.programError], ["VAULT_REJECTED", "ApprovalRequired"]);
-  assert.deepEqual(t.sent.at(-1)!.extra, []);
+  assert.deepEqual([t.sent.length, t.approver.signed], [sentBefore, approverBefore]);
 
-  // approved for 94.30 but asked to pay 150: no co-signature
+  // approved for 94.30 but asked to pay 150: not the Gateway's order, so nothing is even built
   t.order("ord_pharmacy00003", "kutaisi-pharmacy", 9430, "approved");
+  const signedBefore = [t.agent.signed, t.approver.signed];
   const bigger = await t.call("POST", "/payments", { orderId: "ord_pharmacy00003", mandateId: MND, merchantId: "kutaisi-pharmacy", amountTetri: 15000 });
-  assert.equal(bigger.body.error.details.programError, "ApprovalRequired");
+  assert.deepEqual([bigger.status, bigger.body.error.code, bigger.body.error.details.reason], [422, "SIGN_REFUSED", "ORDER_MISMATCH"]);
+  assert.deepEqual([t.agent.signed, t.approver.signed], signedBefore);
 
   // no order at the Gateway at all (Gateway bypassed)
-  const bypass = await t.call("POST", "/payments", { orderId: "ord_hijacked00001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 20000 });
+  const bypass = await t.call("POST", "/payments", { orderId: "ord_hijacked00001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 12000 }); // within the 155.70 left
   assert.equal(bypass.body.error.details.programError, "ApprovalRequired");
   assert.ok(t.logs.some((l) => l.includes("NO co-signature")));
 });
@@ -242,4 +194,68 @@ test("revoke: owner signs once; repeated revoke is a no-op", async () => {
   assert.equal((await t.call("GET", `/vaults/${MND}`)).body.revoked, true);
   const again = await t.call("POST", `/vaults/${MND}/revoke`, {});
   assert.equal(again.body.alreadyRevoked, true);
+});
+
+const grocery = { orderId: "ord_grocery000001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 4500 };
+
+test("payments: a refusing simulation means no key signs and nothing is sent", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  const r = await t.call("POST", "/payments", { ...grocery, merchantId: "kutaisi-market" });
+  assert.deepEqual([r.status, r.body.error.code, r.body.error.details.reason, r.body.error.details.programError], [422, "VAULT_REJECTED", "SIMULATION_FAILED", "MerchantNotAllowed"]);
+  assert.deepEqual([t.agent.signed, t.approver.signed, t.sent.length], [0, 0, 1]); // the 1 is create_vault
+});
+
+test("payments: a simulation that moves a different amount is refused unsigned", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  const shop = t.config.merchants.get("kutaisi-grocery")!;
+  t.chain.hooks.afterSimulate = (post) => post.set(shop.tokenAccount.base58, { owner: TOKEN_PROGRAM.base58, data: tokenData(t.config.mint, shop.wallet, 9999n) });
+  const r = await t.call("POST", "/payments", grocery);
+  assert.deepEqual([r.status, r.body.error.code, r.body.error.details.reason], [422, "SIGN_REFUSED", "BALANCE_DELTA_MISMATCH"]);
+  assert.deepEqual([t.agent.signed, t.sent.length, t.chain.simulated.length], [0, 1, 2]); // re-read once, then refused
+});
+
+test("payments: a vault that differs from the signed mandate (created by someone else first) is not paid from", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  const key = vaultAddress(t.config.programId, Buffer.from(HASH, "hex")).base58;
+  const real = decodeVault(t.accounts.get(key)!.data);
+  for (const forged of [{ ...real, stepUpAbove: 25000 }, { ...real, owner: randomKeypair().publicKey }, { ...real, merchants: [...real.merchants, randomKeypair().publicKey] }]) {
+    t.accounts.set(key, { owner: t.config.programId.base58, data: vaultData(forged) });
+    const r = await t.call("POST", "/payments", grocery);
+    assert.deepEqual([r.status, r.body.error.details.reason], [422, "VAULT_STATE_MISMATCH"]);
+  }
+  assert.deepEqual([t.agent.signed, t.sent.length], [0, 1]);
+});
+
+test("payments with the Gateway gone: the mandate is cached, no co-signature, the program's limits still apply", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  t.setGatewayDown(true);
+  const big = await t.call("POST", "/payments", { ...grocery, amountTetri: 9000 });
+  assert.equal(big.body.error.details.programError, "ApprovalRequired");
+  assert.equal(t.approver.signed, 0);
+});
+
+test("GET /vaults returns chain state, remaining allowance, receipts and explorer links", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  const paid = await t.call("POST", "/payments", grocery);
+  const { status, body } = await t.call("GET", `/vaults/${MND}`);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual([body.owner, body.agent, body.approver, body.mint], [t.config.owner, t.config.agent, t.config.approver].map((k) => k.publicKey.base58).concat(t.config.mint.base58));
+  assert.deepEqual([body.budgetTetri, body.spentTetri, body.remainingTetri, body.vaultBalanceTetri, body.stepUpAboveTetri], [25000, 4500, 20500, 20500, 8000]);
+  assert.deepEqual([body.revoked, body.receiptCount, body.receipts.length], [false, 1, 1]);
+  const [rc] = body.receipts;
+  assert.deepEqual([rc.orderId, rc.merchant, rc.amountTetri, rc.approved], [grocery.orderId, "kutaisi-grocery", 4500, false]);
+  assert.equal(rc.receipt, receiptAddress(t.config.programId, pubkey(body.vault), grocery.orderId).base58);
+  assert.ok(rc.signature && rc.explorer.includes("/tx/") && body.explorerLinks.vaultToken.includes("cluster=devnet"));
+  assert.equal(paid.body.status, "captured");
+
+  t.chain.rpc.findAccounts = async () => {
+    throw new Error("getProgramAccounts disabled");
+  };
+  const degraded = (await t.call("GET", `/vaults/${MND}`)).body;
+  assert.deepEqual([degraded.spentTetri, degraded.receipts, degraded.receiptCount], [4500, null, null]);
 });

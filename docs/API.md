@@ -105,17 +105,43 @@ This is lock #2: the Anchor program `mandate_vault` enforces the budget on-chain
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | POST | `/vaults` | `{ mandateId, mandateHash, budgetTetri, expiresAt, allowedMerchants: string[] }` | `201 { vault: "<pubkey>", signature }` |
-| GET | `/vaults/:mandateId` | | `{ vault, budgetTetri, spentTetri, expiresAt, revoked }` |
-| POST | `/payments` | `{ orderId, mandateId, merchantId, amountTetri }` | `{ signature, status: "captured" }`, or `422 { error: { code: "VAULT_REJECTED", details: { programError } } }` |
+| GET | `/vaults/:mandateId` | | chain state (below), or `404 MANDATE_NOT_FOUND` / `VAULT_NOT_FOUND` |
+| POST | `/payments` | `{ orderId, mandateId, merchantId, amountTetri }` | `{ signature, status: "captured" }`, or `422` `VAULT_REJECTED` / `SIGN_REFUSED` (below) |
 | POST | `/vaults/:mandateId/revoke` | `{}` | `{ signature }` |
 
 DEVGEL token: 1 token unit = 1 tetri (mint decimals 2).
 
-On-chain rules (`programs/mandate_vault`, program id `7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp`, not yet deployed):
+### `GET /vaults/:mandateId`
+
+Read from the vault, its token account and its receipt accounts. The vault address is derived from the Gateway's signed mandate.
+
+```
+{ vault, vaultToken, programId, owner, agent, approver, mint,        // base58
+  mandateId, mandateHash,
+  budgetTetri,            // total allowance
+  spentTetri, remainingTetri,                                        // remaining = budget - spent (see revoked / expired)
+  vaultBalanceTetri,      // tokens in the vault now (0 after revoke); null if the token account is unreadable
+  stepUpAboveTetri, expiresAt, expired,                              // expired uses this machine's clock
+  revoked, merchants,     // merchant ids, or the wallet if unknown
+  receiptCount, receipts, // newest 5; BOTH null if the RPC could not list them (not the same as none)
+  explorer,               // vault address URL
+  explorerLinks: { vault, vaultToken, owner, agent, mint, program } }
+receipt = { receipt, orderId, merchant, amountTetri, paidAt, approved, signature, explorer }
+```
+
+### `POST /payments`: simulate before signing
+
+The adapter builds the transaction unsigned, checks its bytes, checks the vault against the signed mandate, simulates it, and signs only if the simulated balance changes equal `amountTetri`.
+
+- `422 VAULT_REJECTED`, `details: { programError, reason: "SIMULATION_FAILED", logs }`: the simulation of the program refused. Nothing was signed or sent. (`details.reason` and `logs` are absent if the refusal came at send time.)
+- `422 SIGN_REFUSED`, `details: { reason }`: the adapter refused. `reason` is `ORDER_MISMATCH` (differs from the Gateway's order), `VAULT_STATE_MISMATCH`, `TOKEN_ACCOUNT_MISMATCH`, `BALANCE_DELTA_MISMATCH`, `SIMULATION_INCOMPLETE`, or a byte check such as `WRONG_DESTINATION`, `WRONG_AMOUNT`, `UNEXPECTED_PROGRAM` (full list: `RefusalReason` in `services/solana-adapter/src/guard.ts`).
+- `502 SOLANA_UNAVAILABLE`: the RPC could not read or simulate. Nothing was signed.
+
+On-chain rules (`programs/mandate_vault`, program id `7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp`, deployed on devnet):
 - `create_vault(args)`: the owner deposits exactly `budget` DEVGEL into a vault PDA `["vault", mandateHash]`. `args` = `{ mandate_hash: [u8;32], mandate_id (≤32 bytes), budget, step_up_above, expires_at (unix s), agent, approver, merchants: Pubkey[1..8] }`.
 - `pay(order_id, amount)`: signed by `agent`. Refused if revoked, expired, over budget, or the destination token account's owner is not in `merchants`. If `amount > step_up_above`, `approver` must co-sign (the Gateway's key, used only after Telegram approval). It creates a receipt PDA `["receipt", vault, order_id]`, so an order can never be paid twice.
 - `revoke()`: signed by the owner. Refunds the rest and blocks further payments.
-- These hold even when the Gateway is bypassed and the agent key is used directly. Merchant wallets are resolved from `MERCHANT_KEYS_DIR` by `merchantId`.
+- These hold even when the Gateway is bypassed and the agent key is used directly. Merchant wallets are resolved from `scripts/solana/devnet.json` by `merchantId`.
 
 ## Approver bot: `:4600` (L1)
 

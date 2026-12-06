@@ -1,5 +1,6 @@
 // solana-adapter (:4300): lock #2. Turns Gateway rail calls into mandate_vault transactions on devnet.
-// Every limit is enforced by the program on-chain; this service only builds and signs transactions.
+// The program enforces the vault limits on-chain; this service builds payments, and guard.ts decodes
+// and simulates each one before any key signs it.
 // Trust: the mandate (budget, threshold, merchants, expiry) is read from the Gateway and its
 // signature verified here; the approver key co-signs only when the Gateway shows an approved
 // approval for exactly this order, merchant and amount. Otherwise the payment is still sent
@@ -9,8 +10,9 @@ import { z } from "zod";
 import { Hex64, MandateId, MerchantId, mandateHash, OrderId, PositiveTetri, verifySignedMandate } from "@mandati/shared";
 import type { Approval, Order, SignedMandate } from "@mandati/shared";
 import type { Config, Merchant } from "./config.ts";
-import { RpcError, TxError, type Pubkey, type Rpc } from "./solana.ts";
-import { createVaultIx, decodeReceipt, decodeVault, MAX_ID_LEN, MAX_MERCHANTS, payIx, programErrorName, receiptAddress, revokeIx, vaultAddress } from "./vault.ts";
+import { SignRefused, signCheckedPay } from "./guard.ts";
+import { associatedTokenAddress, compileMessage, RpcError, TxError, type Pubkey, type Rpc } from "./solana.ts";
+import { createVaultIx, decodeReceipt, decodeVault, DISCRIMINATORS, MAX_ID_LEN, MAX_MERCHANTS, payIx, programErrorName, receiptAddress, revokeIx, vaultAddress } from "./vault.ts";
 
 export class GatewayUnreachable extends Error {}
 
@@ -50,6 +52,8 @@ const VaultBody = z.object({
 const PaymentBody = z
   .object({ orderId: OrderId, mandateId: MandateId, merchantId: MerchantId, amountTetri: PositiveTetri })
   .strict();
+
+const RECEIPTS_SHOWN = 5;
 
 type ErrStatus = 400 | 403 | 404 | 409 | 422 | 502 | 503;
 const fail = (c: Context, status: ErrStatus, code: string, message: string, details?: unknown) =>
@@ -91,8 +95,17 @@ export function createApp(deps: AppDeps) {
     return entry;
   }
 
-  /** Maps thrown errors to responses: program refusals 422, infrastructure 502. */
+  /** Maps thrown errors to responses: program and guard refusals 422, infrastructure 502. */
   function failFrom(c: Context, e: unknown, what: string) {
+    if (e instanceof SignRefused) {
+      if (e.simulation) {
+        const programError = programErrorName(e.simulation.err, e.simulation.logs);
+        log(`${what}: not signed, simulation refused: ${programError}`);
+        return fail(c, 422, "VAULT_REJECTED", `mandate_vault refused: ${programError}`, { programError, reason: e.reason, logs: e.simulation.logs.slice(-6) });
+      }
+      log(`${what}: not signed: ${e.message}`);
+      return fail(c, 422, "SIGN_REFUSED", e.message, { reason: e.reason });
+    }
     if (e instanceof TxError) {
       const programError = programErrorName(e.err, e.logs);
       log(`${what}: program refused: ${programError}`);
@@ -180,28 +193,80 @@ export function createApp(deps: AppDeps) {
       const data = await rpc.getAccountData(md.vault);
       if (!data) return fail(c, 404, "VAULT_NOT_FOUND", `no vault on-chain for ${id}`, { vault: md.vault.base58 });
       const v = decodeVault(data);
+      const vaultToken = associatedTokenAddress(md.vault, v.mint);
+      const token = await rpc.getAccountData(vaultToken);
+      const shop = (wallet: string) => [...cfg.merchants.values()].find((x) => x.wallet.base58 === wallet)?.id ?? wallet;
       return c.json({
         vault: md.vault.base58,
+        vaultToken: vaultToken.base58,
+        programId: cfg.programId.base58,
+        owner: v.owner.base58,
+        agent: v.agent.base58,
+        approver: v.approver.base58,
+        mint: v.mint.base58,
+        mandateId: v.mandateId,
         mandateHash: v.mandateHash,
         budgetTetri: v.budget,
         spentTetri: v.spent,
+        remainingTetri: v.budget - v.spent,
+        // SPL token account amount (u64 at offset 64): what the vault actually holds now, 0 after revoke.
+        vaultBalanceTetri: token ? Number(Buffer.from(token).readBigUInt64LE(64)) : null,
         stepUpAboveTetri: v.stepUpAbove,
         expiresAt: new Date(v.expiresAt * 1000).toISOString(),
+        expired: Date.now() >= v.expiresAt * 1000,
         revoked: v.revoked,
-        merchants: v.merchants.map((w) => [...cfg.merchants.values()].find((x) => x.wallet.base58 === w.base58)?.id ?? w.base58),
+        merchants: v.merchants.map((w) => shop(w.base58)),
+        ...(await recentReceipts(md.vault, shop)),
         explorer: explorer("address", md.vault.base58),
+        explorerLinks: {
+          vault: explorer("address", md.vault.base58),
+          vaultToken: explorer("address", vaultToken.base58),
+          owner: explorer("address", v.owner.base58),
+          agent: explorer("address", v.agent.base58),
+          mint: explorer("address", v.mint.base58),
+          program: explorer("address", cfg.programId.base58),
+        },
       });
     } catch (e) {
       return failFrom(c, e, `read vault ${id}`);
     }
   });
 
+  /** Newest receipt accounts of a vault. If the RPC cannot list them, says so instead of showing none. */
+  async function recentReceipts(vault: Pubkey, shop: (wallet: string) => string) {
+    try {
+      const found = await rpc.findAccounts(cfg.programId, [
+        { offset: 0, bytes: Uint8Array.from(DISCRIMINATORS.Receipt) },
+        { offset: 8, bytes: vault.bytes },
+      ]);
+      const newest = found
+        .map((f) => ({ address: f.address, r: decodeReceipt(f.data) }))
+        .sort((a, b) => b.r.paidAt - a.r.paidAt)
+        .slice(0, RECEIPTS_SHOWN);
+      const receipts = [];
+      for (const { address, r } of newest) {
+        const signature = await rpc.firstSignature(address);
+        receipts.push({
+          receipt: address.base58,
+          orderId: r.orderId,
+          merchant: shop(r.merchant.base58),
+          amountTetri: r.amount,
+          paidAt: new Date(r.paidAt * 1000).toISOString(),
+          approved: r.approved,
+          signature,
+          explorer: signature ? explorer("tx", signature) : explorer("address", address.base58),
+        });
+      }
+      return { receiptCount: found.length, receipts };
+    } catch (e) {
+      log(`receipts of ${vault.base58} unavailable: ${e instanceof Error ? e.message : String(e)}`);
+      return { receiptCount: null, receipts: null };
+    }
+  }
+
   /** The approver co-signs only for an approved approval that matches this exact payment. */
-  async function approvalProof(p: z.infer<typeof PaymentBody>): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }> {
-    const order = await gateway.getOrder(p.orderId);
-    if (!order) return { ok: false, reason: "order unknown to the Gateway" };
-    if (order.mandateId !== p.mandateId || order.merchantId !== p.merchantId || order.amountTetri !== p.amountTetri || order.rail !== "solana")
-      return { ok: false, reason: "order does not match the payment" };
+  async function approvalProof(p: z.infer<typeof PaymentBody>, order: Order | null): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }> {
+    if (!order) return { ok: false, reason: "order unknown to the Gateway, or the Gateway is unreachable" };
     if (!order.approvalId) return { ok: false, reason: "order has no approval" };
     const a = await gateway.getApproval(order.approvalId);
     if (!a || a.status !== "approved") return { ok: false, reason: `approval ${order.approvalId} is ${a?.status ?? "unknown"}` };
@@ -235,28 +300,55 @@ export function createApp(deps: AppDeps) {
         return c.json({ signature: await rpc.firstSignature(receipt), status: "captured", approved: r.approved, replayed: true });
       }
 
+      // If the Gateway has this order, the payment must be that order. An unknown order or an
+      // unreachable Gateway does not stop here: the program's own limits still apply (lock #2).
+      const order = await gateway.getOrder(p.orderId).catch((e) => {
+        if (e instanceof GatewayUnreachable) return null;
+        throw e;
+      });
+      if (order && (order.mandateId !== p.mandateId || order.merchantId !== p.merchantId || order.amountTetri !== p.amountTetri || order.rail !== "solana")) {
+        log(`${p.orderId}: not signed, payment differs from the Gateway's order`);
+        return fail(c, 422, "SIGN_REFUSED", "payment differs from the Gateway's order", { reason: "ORDER_MISMATCH" });
+      }
+
       let coSign = false;
       if (p.amountTetri > vault.stepUpAbove) {
-        const proof = await approvalProof(p);
+        const proof = await approvalProof(p, order);
         coSign = proof.ok;
         log(proof.ok ? `${p.orderId}: above threshold, approver co-signs (${proof.approvalId})` : `${p.orderId}: above threshold, NO co-signature (${proof.reason}); the program decides`);
       }
-      const signature = await rpc.sendAndConfirm(
-        cfg.agent,
-        [
-          payIx({
-            programId: cfg.programId,
-            agent: cfg.agent.publicKey,
-            approver: coSign ? cfg.approver.publicKey : null,
-            vault: md.vault,
-            mint: cfg.mint,
-            merchantToken: merchant.tokenAccount,
-            orderId: p.orderId,
-            amount: p.amountTetri,
-          }),
-        ],
-        coSign ? [cfg.approver] : [],
+      const approver = coSign ? cfg.approver.publicKey : null;
+      const { message } = compileMessage(
+        cfg.agent.publicKey,
+        [payIx({ programId: cfg.programId, agent: cfg.agent.publicKey, approver, vault: md.vault, mint: cfg.mint, merchantToken: merchant.tokenAccount, orderId: p.orderId, amount: p.amountTetri })],
+        await rpc.latestBlockhash(),
       );
+      const m = md.signed.mandate;
+      const signed = await signCheckedPay(
+        rpc,
+        message,
+        {
+          programId: cfg.programId,
+          mint: cfg.mint,
+          agent: cfg.agent.publicKey,
+          approver,
+          vaultApprover: cfg.approver.publicKey,
+          merchantWallet: merchant.wallet,
+          merchantToken: merchant.tokenAccount,
+          orderId: p.orderId,
+          amount: p.amountTetri,
+          vault: {
+            owner: cfg.owner.publicKey,
+            mandateHash: md.hash,
+            budget: m.budgetTetri,
+            stepUpAbove: m.stepUpAboveTetri,
+            expiresAt: Math.floor(Date.parse(m.expiresAt) / 1000),
+            merchants: vaultMerchants(m).merchants.map((x) => x.wallet),
+          },
+        },
+        coSign ? [cfg.agent, cfg.approver] : [cfg.agent],
+      );
+      const signature = await rpc.sendSigned(signed.wire, signed.signature);
       log(`paid ${p.orderId}: ${p.amountTetri} tetri -> ${p.merchantId}${coSign ? " (co-signed)" : ""}  ${explorer("tx", signature)}`);
       return c.json({ signature, status: "captured", approved: coSign, explorer: explorer("tx", signature) });
     } catch (e) {
