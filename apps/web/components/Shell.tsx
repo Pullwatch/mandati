@@ -8,6 +8,9 @@ import { PROOF } from "../lib/proofText.ts";
 import { UI, t } from "../lib/text.ts";
 import { VS } from "../lib/versus/text.ts";
 import { usePoll, useSession } from "./hooks.ts";
+import { HOSTED_TEXT } from "../lib/hostedDemo.ts";
+import { HOSTED_DEMO } from "../lib/hostedRoutes.ts";
+import { DemoBadge } from "./HostedDemo.tsx";
 import { StackBanner } from "./StackBanner.tsx";
 import { Notice } from "./ui.tsx";
 
@@ -43,10 +46,12 @@ const up = async () => {
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const session = useSession();
-  const gateway = usePoll("gateway-health", up, 8000);
+  const gateway = usePoll(HOSTED_DEMO ? null : "gateway-health", up, 8000);
 
   let banner: ReactNode = null;
-  if (session?.source === "mock") {
+  // Hosted demo: the Demo data badge says it all; there is no Gateway to lose or come back.
+  if (HOSTED_DEMO) banner = path === "/attack-lab" || path === "/versus" ? <Notice tone="wait">{t(HOSTED_TEXT.recordedNote)}</Notice> : null;
+  else if (session?.source === "mock") {
     banner = <Notice tone="wait" title={t(UI.mockTitle)}>{t(UI.mockMandate)} {gateway.data ? t(UI.retryNewLive) : null}</Notice>;
   } else if (gateway.data === false) {
     banner = session
@@ -58,13 +63,14 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="wallet">
       <a className="skip" href="#main">{t(UI.skip)}</a>
       <header className="top">
-        <div className="topbar-status"><StackBanner placement="bar" /></div>
+        <div className="topbar-status"><StackBanner placement="bar" /><DemoBadge /></div>
         <Link href="/" className="brand">
           <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V6l7 7 7-7v13" /></svg>
           <span>{t(UI.appName)}</span>
         </Link>
         <nav className="extra" aria-label={t(DEMO.link)}>
-          {MORE.map((m) => (
+          {HOSTED_DEMO ? <Link href="/control/phone" className="phone-view">{t(HOSTED_TEXT.phoneView)}</Link> : null}
+          {MORE.filter((m) => !(HOSTED_DEMO && m.href === "/demo")).map((m) => (
             <Link key={m.href} href={m.href} className={m.inRail ? "in-rail" : undefined} aria-current={path === m.href ? "page" : undefined} aria-label={t(m.aria)}>{t(m.label)}</Link>
           ))}
         </nav>
@@ -75,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span>{t(tab.label)}</span>
             </Link>
           ))}
-          {RAIL_ONLY.map((tab) => (
+          {RAIL_ONLY.filter((tab) => !(HOSTED_DEMO && tab.href === "/demo")).map((tab) => (
             <Link key={tab.href} href={tab.href} className="rail-only" aria-current={path === tab.href ? "page" : undefined}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>
               <span>{t(tab.label)}</span>
