@@ -83,8 +83,10 @@ function Shop({ session }: { session: Session }) {
           </div>
         </form>
         <Failure error={error} />
-        {gone ? <Notice tone="wait">{t(UI.runLost)}</Notice> : <Failure error={polled.error} />}
+        {gone ? <Notice tone="wait">{t(UI.runLost)}</Notice> : <Failure error={polled.error} onRetry={polled.refresh} />}
+        <Failure error={mandate.error} onRetry={mandate.refresh} />
         {polled.data ? <RunView session={session} run={polled.data} /> : run && !polled.error ? <Loading /> : null}
+        {!run ? <div className="empty"><p>{t(UI.noRun)}</p></div> : null}
       </div>
     </div>
   );

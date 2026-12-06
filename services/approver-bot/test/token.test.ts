@@ -11,7 +11,7 @@ import { createBot } from "../src/bot.ts";
 const TOKEN = "test-approver-token-123";
 
 async function setup(botToken: string | undefined) {
-  const outbound: Outbound = { ...harness().outbound, pay: async () => ({ ok: true, status: "held", railRef: "hold_token" }) };
+  const outbound: Outbound = { async registerCaps() {}, async notifyApprover() {}, async listHolds() { return []; }, async releaseHold() {}, async revokeVault() { return { state: "no_vault" as const }; }, pay: async () => ({ ok: true, status: "held", railRef: "hold_token" }) };
   const quote = async () => ({ totalTetri: pharmacyCart.totalTetri, items: pharmacyCart.items.map((i) => ({ sku: i.sku, unitPriceTetri: i.unitPriceTetri })) });
   const gateway = createGateway({ store: openStore(":memory:"), outbound, quote, approverToken: TOKEN, now: () => new Date("2026-12-05T09:30:00.000Z") });
   const post = async (path: string, body: unknown) =>

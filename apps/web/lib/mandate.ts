@@ -2,6 +2,7 @@
 // then dropped: it is never stored or sent. The Gateway keeps the public key with the mandate.
 import { IntentMandate, generateSigner, gelToTetri, newId, signMandate } from "@mandati/shared";
 import type { Category, Rail, SignedMandate } from "@mandati/shared";
+import { familyNote } from "./family.ts";
 
 export type MandateDraft = {
   displayName: string;
@@ -11,6 +12,9 @@ export type MandateDraft = {
   rails: Rail[];
   days: number;
   note: string;
+  /** Diaspora onboarding: where the payer is, and who receives in Kutaisi. Both go into the signed note. */
+  payerPlace: string;
+  recipient: string;
 };
 
 export const DEFAULT_DRAFT: MandateDraft = {
@@ -21,6 +25,8 @@ export const DEFAULT_DRAFT: MandateDraft = {
   rails: ["tbc", "solana"],
   days: 7,
   note: "",
+  payerPlace: "ბერლინი",
+  recipient: "დედა",
 };
 
 export type DraftProblem = "name" | "budget" | "stepUp" | "stepUpOverBudget" | "categories" | "rails";
@@ -48,7 +54,7 @@ export function draftProblems(d: MandateDraft): DraftProblem[] {
 
 export function buildMandate(d: MandateDraft, now: Date = new Date()): IntentMandate {
   if (draftProblems(d).length) throw new Error("mandate draft is not valid");
-  const note = d.note.trim();
+  const note = familyNote(d.recipient, d.displayName, d.payerPlace, d.note);
   return IntentMandate.parse({
     id: newId("mnd"),
     version: 1,

@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { api, isDown } from "../lib/actions.ts";
+import { DEMO } from "../lib/demoText.ts";
 import { PROOF } from "../lib/proofText.ts";
 import { UI, t } from "../lib/text.ts";
+import { VS } from "../lib/versus/text.ts";
 import { usePoll, useSession } from "./hooks.ts";
 import { Notice } from "./ui.tsx";
 
@@ -31,10 +32,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const session = useSession();
   const gateway = usePoll("gateway-health", up, 8000);
 
-  useEffect(() => {
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
-  }, []);
-
   let banner: ReactNode = null;
   if (session?.source === "mock") {
     banner = <Notice tone="wait" title={t(UI.mockTitle)}>{t(UI.mockMandate)} {gateway.data ? t(UI.retryNewLive) : null}</Notice>;
@@ -49,6 +46,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <a className="skip" href="#main">{t(UI.skip)}</a>
       <header className="top">
         <Link href="/" className="brand">{t(UI.appName)}</Link>
+        <nav className="extra" aria-label={t(DEMO.link)}>
+          <Link href="/demo" aria-current={path === "/demo" ? "page" : undefined}>{t(DEMO.link)}</Link>
+          <Link href="/versus" aria-current={path === "/versus" ? "page" : undefined} aria-label={t(VS.link)}>{t(VS.short)}</Link>
+          <Link href="/attack-lab" aria-label={t(DEMO.lab)}>{t(DEMO.attacks)}</Link>
+        </nav>
         <nav aria-label={t(UI.appName)} className="tabs">
           {TABS.map((tab) => (
             <Link key={tab.href} href={tab.href} aria-current={path === tab.href ? "page" : undefined}>

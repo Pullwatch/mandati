@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { formatGel, sumTetri } from "@mandati/shared";
 import type { InjectionFlag } from "@mandati/shared";
-import { answerMockApproval } from "../lib/actions.ts";
+import { answerMockApproval, loadReceipts } from "../lib/actions.ts";
 import type { RunStatus } from "../lib/contracts.ts";
 import type { Session } from "../lib/session.ts";
 import { ORDER_STATUS, RUN_STATUS, UI, shopName, t } from "../lib/text.ts";
+import { usePoll } from "./hooks.ts";
+import { ApprovalCard, BlockedReasons } from "./Reasons.tsx";
 import { Chip, Notice } from "./ui.tsx";
 
 const STEPS: RunStatus["status"][] = ["planning", "awaiting_approval", "done"];
@@ -45,6 +47,9 @@ function Flags({ flags }: { flags: InjectionFlag[] }) {
 
 export function RunView({ session, run }: { session: Session; run: RunStatus }) {
   const mock = session.run?.source === "mock";
+  // Reason codes live in the Gateway's log, so they are read only when an order needs explaining.
+  const unclear = run.orders.filter((o) => o.status === "pending_approval" || o.status === "blocked");
+  const why = usePoll(unclear.length ? `why:${run.runId}:${unclear.map((o) => o.id + o.status).join()}` : null, () => loadReceipts(session), 4000);
   return (
     <div className="stack">
       {mock && session.source === "live" ? <Notice tone="wait" title={t(UI.mockTitle)}>{t(UI.mockAgent)}</Notice> : null}
@@ -66,6 +71,8 @@ export function RunView({ session, run }: { session: Session; run: RunStatus }) 
 
       {run.carts.map((cart) => {
         const order = run.orders.find((o) => o.cartId === cart.id);
+        const receipt = why.data?.receipts.find((r) => r.order.id === order?.id);
+        const codes = receipt ? (receipt.approval ? receipt.approval.reasons.map((r) => r.code) : receipt.reasons) : [];
         return (
           <section key={cart.id} className="slip" aria-label={shopName(cart.merchantId)}>
             <header>
@@ -81,6 +88,9 @@ export function RunView({ session, run }: { session: Session; run: RunStatus }) 
               ))}
             </ul>
             <footer><span>{t(UI.total)}</span><b>{formatGel(cart.totalTetri)}</b></footer>
+            {order?.status === "pending_approval" ? <ApprovalCard mandate={session.signed.mandate} order={order} reasons={codes} expiresAt={receipt?.approval?.expiresAt} /> : null}
+            {order?.status === "blocked" ? <BlockedReasons codes={codes} /> : null}
+            {order?.status === "failed" ? <p className="why">{t(UI.railFailed)}</p> : null}
           </section>
         );
       })}

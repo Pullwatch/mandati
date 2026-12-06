@@ -73,7 +73,7 @@ export type Receipt = {
   mockRunId: string | null;
 };
 
-export type Receipts = { receipts: Receipt[]; vaultUrl: string | null };
+export type Receipts = { receipts: Receipt[] };
 
 const optional = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
@@ -89,13 +89,9 @@ export async function loadReceipts(s: Session): Promise<Receipts> {
         mockRunId: run.runId,
       })),
     );
-    return { receipts: receipts.reverse(), vaultUrl: null };
+    return { receipts: receipts.reverse() };
   }
-  const [orders, log, vault] = await Promise.all([
-    api.listOrders(m.id),
-    optional(api.listAudit(m.id)),
-    m.rails.includes("solana") ? optional(api.getVault(m.id)) : null,
-  ]);
+  const [orders, log] = await Promise.all([api.listOrders(m.id), optional(api.listAudit(m.id))]);
   const receipts = await Promise.all(
     orders.map(async (order): Promise<Receipt> => {
       const decided = log?.filter((e) => e.type === "payment.decided" && e.refId === order.id).at(-1);
@@ -110,7 +106,7 @@ export async function loadReceipts(s: Session): Promise<Receipts> {
     }),
   );
   receipts.sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt));
-  return { receipts, vaultUrl: vault?.explorer ?? null };
+  return { receipts };
 }
 
 export async function verifyLog(s: Session): Promise<AuditResult> {

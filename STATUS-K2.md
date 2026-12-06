@@ -40,3 +40,25 @@
 - NOT verified: a real devnet vault and its Explorer links (no keys on this machine). The vault view has only been tested on a hand-made vault object, never rendered with real chain data.
 - Next: checkpoint 2 legit vs unauthorized; 3 Georgian UX; 4 polish.
 - Needed from the other side: Luka: open /proof for a solana-only mandate with devnet keys.
+
+## Legit vs unauthorized (checkpoint 2)
+- Done: /versus and POST /api/versus { case } (legit | unlisted-merchant | over-cap | after-revoke), built on lib/attacklab. Application side: agent refusal, Gateway BLOCK with reason code, MOCK bank. On-chain side: direct adapter payment with the vault read before and after; a program error is shown as "Anchor program", 422 SIGN_REFUSED as "adapter, before signing". Without devnet keys the card says NOT RUN and the verdict is amber "rejected by the application", never green. The web server still never calls /payments/authorize.
+- Checked: 8 new tests against the real Gateway/bank/shops/agent in-process; the Solana side only against a FAKE adapter.
+- NOT verified: any of it against devnet.
+
+## Georgian UX (checkpoint 3)
+- Done: wallet copy rewritten in Georgian with English kept in step; every ReasonCode has title / why / what to do in both (lib/reasons.ts); 4-step family onboarding (payer abroad, recipient in Kutaisi, medicine / groceries presets, 80 GEL threshold, summary before signing); "why am I being asked" card on Shop and Receipts; sliders and presets work in integer tetri; service errors get a Georgian sentence.
+- Recipient and sender are stored as lines inside the signed mandate `note` (no contract change). Receipts no longer read the vault on every poll; the link goes to /proof.
+- Checked: tests (web 55 pass at this point) and type check. NOT done: no native speaker has read any Georgian.
+- NEEDS NATIVE PROOFREADING (all `ka` strings in these files): lib/reasons.ts, lib/family.ts, lib/explain.ts, lib/text.ts, lib/proofText.ts, lib/versus/text.ts, lib/attacklab/text.ts and the probe titles in lib/attacklab/scenarios.ts and lib/versus/scenarios.ts.
+- Check first (least sure): "მტკიცებულებათა ჯაჭვი" (chain of evidence); "ანაბეჭდი" for hash; "ვაწერ ხელს" as a button; "აგენტს ნებართვა მიეცით და არა საფულე"; "დაბლოკილია" for a bank hold vs BLOCK; "ყოველი ნაბიჯი ჯაჭვურად იწერება"; "გადახდის რელსი" (rail; may need "გადახდის არხი"); "ადაპტერმა ხელი არ მოაწერა"; "სატესტო მანდატებს ხელს საჯარო სატესტო გასაღები აწერს"; the preset hints; "მიმღები: ..., ქუთაისი" note lines.
+
+## Polish and demo hardening (checkpoint 4) + extras
+- Done: loading / empty / error states with retry (Georgian sentence first, then the service's own words), app/error.tsx and app/not-found.tsx, 44px targets, visible focus, reduced motion, darker placeholders, 112.5% base font from 1280px, compact phone banner; service worker cache v3 with the new pages.
+- Extra (a): /demo, six steps (sign, grocery ALLOW, pharmacy STEP_UP + approve, over-cap blocked, revoke, audit verify) with PASS / PASS-part-NOT-RUN / NOT RUN / FAIL read from the services.
+- Extra (b): real-vs-mock banner on every page (root layout, so app/control gets it too), from GET /api/status (reads every /health).
+- Extra (c): accessibility and projector pass as above.
+- NEW web endpoints (docs/API.md is shared, not edited): GET /api/status, POST /api/versus { case }, POST /api/demo/press { approvalId, approve }. The last one presses the approver bot's MOCK button, only while the bot is in mock mode and only for mandates whose signed note carries the [DEMO] marker. /api/versus presses approve on its own throwaway mandates, like the attack lab (real Telegram token = real messages). Neither route has a login.
+- Checked: browser on a production build against this branch's services on spare ports (approver bot mock, Solana unconfigured): demo end to end (steps 1,2,3,6 PASS; 4,5 PASS with Solana NOT RUN); versus all four cases; Attack Lab first scenario STOPPED; 375px and 1280px without sideways scroll; no targets under 44px on the screens measured at 375px; automated contrast check clean on mandate, shop, receipts, proof, compare, demo, attack lab; no console errors or HTTP >= 400 while clicking through the pages (only Next.js "preloaded but not used" warnings); service worker activated, pages cached, manifest and 3 icons load.
+- NOT verified: anything with devnet keys (vault view, on-chain refusals, Explorer links); a real Telegram bot; the actual install prompt / Android install; a real projector; screen reader; reduced-motion in a browser; Georgian by a native speaker.
+- Needed from the other side: Luka: run /versus and /demo with devnet keys; OK a DECISIONS.md + API.md line for the three web endpoints; optional .env.example names NEXT_PUBLIC_APPROVER_URL, NEXT_PUBLIC_SHOP_URLS (comma-separated).

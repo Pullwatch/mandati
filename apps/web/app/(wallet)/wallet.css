@@ -184,3 +184,48 @@
 @media (prefers-reduced-motion: reduce) {
   .wallet *, .wallet *::before { animation: none !important; transition: none !important; }
 }
+
+/* ---------- onboarding ---------- */
+.onboard { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.onboard + .onboard, .summary { border-top: 1px solid var(--line); padding-top: 1.2rem; }
+.onboard > h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.1rem; }
+.onboard > h2 i { flex: none; font-style: normal; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: var(--wine); color: #fff; font-size: 0.85rem; }
+.pick, .preset { font: inherit; color: inherit; background: transparent; border: 1.5px solid var(--line); cursor: pointer; }
+.pick { min-height: 2.75rem; min-width: 2.75rem; padding: 0.35rem 1rem; border-radius: 999px; font-size: 0.9rem; }
+.presets { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.preset { display: grid; gap: 0.15rem; align-content: start; text-align: left; padding: 0.75rem 0.85rem; border-radius: 8px; min-height: 2.75rem; }
+.preset span { font-size: 0.8125rem; color: var(--ink-2); }
+.pick[aria-pressed="true"], .preset[aria-pressed="true"] { border-color: var(--wine); background: var(--wine-wash); box-shadow: inset 0 0 0 1px var(--wine); }
+.summary { display: grid; gap: 0.4rem; }
+.summary h2 { font-size: 1.1rem; }
+.summary dd { font-weight: 600; }
+
+/* ---------- why: refusals and approvals ---------- */
+.wallet .reasons { display: grid; gap: 0.5rem; }
+.reason-card { display: grid; gap: 0.45rem; background: var(--red-wash); border-left: 4px solid var(--red); border-radius: 6px; padding: 0.75rem 0.85rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+.reason-title { font-weight: 700; color: var(--red); font-size: 1rem; }
+.reason-card small, .why-card small { display: block; font-size: 0.8125rem; color: var(--ink-2); font-weight: 400; }
+.why-card { display: grid; gap: 0.6rem; background: var(--amber-wash); border: 2px solid var(--amber-fill); border-radius: 8px; padding: 0.9rem 0.95rem; font-size: 0.92rem; overflow-wrap: anywhere; }
+.why-card h4 { margin: 0; font-family: var(--font-serif), Georgia, serif; font-size: 1.15rem; }
+.why-sum b { font-family: var(--font-serif), Georgia, serif; font-size: 1.6rem; margin-right: 0.4rem; }
+.wallet .why-card ul { display: grid; gap: 0.5rem; }
+.why-card dl { margin: 0; display: grid; gap: 0.5rem; }
+.why-card dt { font-weight: 700; }
+.why-card dd { margin: 0; }
+.why-until b { display: block; }
+
+/* ---------- header links, touch targets, loading ---------- */
+.wallet .top { flex-wrap: wrap; gap: 0.5rem 1rem; }
+.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.extra { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
+.extra a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem; padding: 0 0.65rem; border: 1.5px solid var(--line); border-radius: 8px; color: var(--wine); font-size: 0.8125rem; font-weight: 600; text-decoration: none; }
+.extra a[aria-current="page"] { border-color: var(--wine); background: var(--wine-wash); }
+.wallet .ext { display: inline-flex; align-items: center; min-height: 2.75rem; justify-self: start; }
+.wallet summary { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; }
+.wallet input[type="range"] { min-height: 2.75rem; }
+.wallet input:not([type]), .wallet input[inputmode] { min-height: 2.75rem; }
+.wallet .btn { min-height: 2.9rem; }
+.wallet input::placeholder, .wallet textarea::placeholder { color: #5f737b; }
+.loading::after { content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-left: 0.5em; vertical-align: -0.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (min-width: 52rem) { .extra { margin-left: 0; } .wallet .tabs { margin-left: auto; } }
