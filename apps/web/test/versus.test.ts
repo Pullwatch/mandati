@@ -89,6 +89,14 @@ test("after revoke the attempt is made against a revoked vault", async () => {
   });
 });
 
+test("after revoke, an adapter that sees the revocation itself gets the credit, not the program", async () => {
+  const pay: Pay = (revoked) => (revoked ? Response.json({ error: { code: "MANDATE_REVOKED", message: "x" } }, { status: 409 }) : Response.json({ signature: "x", status: "captured" }));
+  await withStack({ solana: fakeAdapter(pay) }, async () => {
+    const r = await runCase("after-revoke", FAST);
+    assert.deepEqual([r.verdict, r.chain.status, r.chain.by, r.chain.code], ["rejected", "refused", "adapter", "MANDATE_REVOKED"], report(r));
+  });
+});
+
 test("an adapter refusal is attributed to the adapter, another error proves nothing, a payment fails the card", async () => {
   const answers: [Pay, VersusResult["verdict"], VersusResult["chain"]["status"], VersusResult["chain"]["by"]][] = [
     [() => Response.json({ error: { code: "SIGN_REFUSED", message: "x", details: { reason: "VAULT_STATE_MISMATCH" } } }, { status: 422 }), "rejected", "refused", "adapter"],

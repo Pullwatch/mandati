@@ -22,7 +22,7 @@ export interface RevocationRails {
   /** Free an uncaptured hold. Releasing a released hold is not an error. */
   releaseHold(holdId: string): Promise<void>;
   /** "revoked": the vault is revoked on chain (now or earlier). "no_vault": the chain has none. */
-  revokeVault(mandateId: string): Promise<{ state: "revoked"; signature: string | null } | { state: "no_vault" }>;
+  revokeVault(mandateId: string): Promise<{ state: "revoked"; signature: string | null } | { state: "no_vault"; permanent?: boolean }>;
 }
 
 export type TbcProgress = {
@@ -169,7 +169,7 @@ export function createRevoker(deps: RevokerDeps) {
         return { confirmed: true, state: "revoked", signature: res.signature, lastError: null };
       }
       const registeredAt = Date.parse(store.listAudit(mandateId)[0]?.at ?? now().toISOString());
-      const settled = now().getTime() - registeredAt >= grace;
+      const settled = res.permanent === true || now().getTime() - registeredAt >= grace;
       return { confirmed: settled, state: "no_vault", signature: null, lastError: settled ? null : "no vault on chain yet; checking again in case its creation is still in flight" };
     } catch (e) {
       return { ...progress, confirmed: false, state: "pending", lastError: text(e) };

@@ -13,6 +13,9 @@ export type OrderRow = { order: Order; cart: Cart; decision: Decision; idempoten
 /** Orders in these states hold part of the budget. */
 export const RESERVING_STATUSES: readonly OrderStatus[] = ["pending_approval", "authorized", "held", "captured"];
 
+/** Orders in these states were allowed to move money. */
+export const ALLOWED_STATUSES: readonly OrderStatus[] = ["authorized", "held", "captured"];
+
 export function openStore(file: string) {
   if (file !== ":memory:") mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
@@ -117,6 +120,12 @@ export function openStore(file: string) {
     /** Budget held by other orders of the mandate (excluding `exceptOrderId`). */
     reservedTetri(mandateId: string, exceptOrderId = ""): number {
       return Number((q.reserved.get(mandateId, exceptOrderId, ...RESERVING_STATUSES) as { total: number }).total);
+    },
+    /** Money allowed to move (with or without approval) by orders created after `sinceMs`. Pending, blocked, failed, released and refunded orders do not count. */
+    allowedTetriSince(mandateId: string, sinceMs: number): number {
+      return this.listOrders(mandateId)
+        .filter((o) => ALLOWED_STATUSES.includes(o.status) && Date.parse(o.createdAt) > sinceMs)
+        .reduce((sum, o) => sum + o.amountTetri, 0);
     },
     tetriInStatus(mandateId: string, status: OrderStatus): number {
       return Number((q.spent.get(mandateId, status) as { total: number }).total);

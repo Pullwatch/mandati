@@ -32,6 +32,13 @@ export function explainAsk(mandate: IntentMandate, order: { amountTetri: number;
         `You set the threshold yourself: ${limit}. This payment is ${over} above it.`,
       );
     }
+    if (code === "CUMULATIVE_STEP_UP_THRESHOLD") {
+      const limit = formatGel(mandate.stepUpAboveTetri);
+      return T(
+        `თქვენ თვითონ დააწესეთ ზღვარი: ${limit}. ბოლო გადახდებთან ერთად ჯამი მას აღემატება, ამიტომ დაყოფილი შესყიდვაც თქვენს დასტურს საჭიროებს.`,
+        `You set the threshold yourself: ${limit}. With your recent payments the total goes over it, so a split purchase needs your yes too.`,
+      );
+    }
     return isReason(code) ? REASON_INFO[code].why : T(code, code);
   });
   const family = readFamily(mandate.note);

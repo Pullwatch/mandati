@@ -57,6 +57,8 @@ const TRANSITIONS: Record<OrderT["status"], OrderT["status"][]> = {
 };
 
 const APPROVAL_TTL_MS = 15 * 60 * 1000;
+/** R-CUMULATIVE: allowed payments younger than this count towards the approval threshold. */
+export const DEFAULT_STEP_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type GatewayDeps = {
   store: Store;
@@ -65,6 +67,8 @@ export type GatewayDeps = {
   now?: () => Date;
   /** When set, deciding an approval needs this value in the x-approver-token header. */
   approverToken?: string;
+  /** Rolling window of R-CUMULATIVE; default 24 hours. */
+  stepUpWindowMs?: number;
   /** Retry timing of revocations; tests pass their own. */
   revocation?: Pick<RevokerDeps, "retryDelaysMs" | "noVaultGraceMs" | "schedule" | "log">;
 };
@@ -75,6 +79,7 @@ export function createApp(deps: GatewayDeps) {
   const { store, outbound } = deps;
   const quote = deps.quote ?? httpQuote;
   const now = deps.now ?? (() => new Date());
+  const stepUpWindowMs = deps.stepUpWindowMs ?? DEFAULT_STEP_UP_WINDOW_MS;
   const withLock = createKeyedLock();
   const app = new Hono();
 
@@ -121,6 +126,9 @@ export function createApp(deps: GatewayDeps) {
     });
     return done;
   }
+
+  /** Recorded in the audit chain at registration, so it survives restarts without a schema change. */
+  const vaultAddressTaken = (mandateId: string) => store.listAudit(mandateId).some((e) => e.type === "rail.failed" && e.payload.code === "VAULT_ADDRESS_TAKEN");
 
   const reasonCodes = (reasons: Reason[]) => reasons.map((r) => r.code);
 
@@ -171,7 +179,7 @@ export function createApp(deps: GatewayDeps) {
       return true;
     });
     if (!created) return fail(c, 409, "MANDATE_EXISTS", `mandate ${m.id} is already registered`);
-    await outbound.registerCaps({
+    const caps = await outbound.registerCaps({
       mandateId: m.id,
       mandateHash: hash,
       budgetTetri: m.budgetTetri,
@@ -179,7 +187,19 @@ export function createApp(deps: GatewayDeps) {
       rails: m.rails,
       ...(m.allowedMerchants ? { allowedMerchants: m.allowedMerchants } : {}),
     });
-    return c.json({ mandateId: m.id, mandateHash: hash, status: "active" }, 201);
+    const taken = caps?.vaultAddressTaken;
+    if (!taken) return c.json({ mandateId: m.id, mandateHash: hash, status: "active" }, 201);
+    await withLock(m.id, () =>
+      audit({ type: "rail.failed", mandateId: m.id, refId: m.id, payload: { rail: "solana", code: "VAULT_ADDRESS_TAKEN", vault: taken.vault, detail: "someone else holds the vault address; no vault was created" } }),
+    );
+    // The mandate is registered (the audit chain starts with it); only the solana rail is unusable.
+    const railErrors = [{
+      rail: "solana",
+      code: "VAULT_ADDRESS_TAKEN",
+      message: "Someone else took this mandate's vault address. Solana payments are blocked; sign a new mandate.",
+      messageKa: "ამ მანდატის სეიფის მისამართი სხვამ დაიკავა. Solana-ით გადახდა დაბლოკილია; მოაწერეთ ხელი ახალ მანდატს.",
+    }];
+    return c.json({ mandateId: m.id, mandateHash: hash, status: "active", railErrors }, 201);
   });
 
   app.get("/mandates/:mandateId", (c) => {
@@ -254,7 +274,9 @@ export function createApp(deps: GatewayDeps) {
         rail: req.rail,
         merchant,
         reservedTetri: store.reservedTetri(req.mandateId),
+        recentAllowedTetri: store.allowedTetriSince(req.mandateId, now().getTime() - stepUpWindowMs),
         quote: liveQuote,
+        vaultAddressTaken: vaultAddressTaken(req.mandateId),
         ...(req.plannedTotalTetri !== undefined ? { plannedTotalTetri: req.plannedTotalTetri } : {}),
       });
 
@@ -386,6 +408,7 @@ export function createApp(deps: GatewayDeps) {
         rail: row.order.rail,
         merchant: MERCHANTS.find((x) => x.id === row.order.merchantId),
         reservedTetri: store.reservedTetri(approval.mandateId, row.order.id),
+        vaultAddressTaken: vaultAddressTaken(approval.mandateId),
       });
       const finalDecision = recheck.decision === "BLOCK" ? "BLOCK" : "ALLOW";
       let order = saveOrder(row.order, { status: finalDecision === "BLOCK" ? "blocked" : "authorized" });

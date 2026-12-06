@@ -45,3 +45,21 @@ Read from source only. `lib.rs` / `state.rs` = `programs/mandate_vault/programs/
 ## Key custody
 
 The adapter process loads the owner, agent **and approver** keys (`src/config.ts:71-73`). The on-chain approval rule protects against a stolen agent key, **not** against a compromised adapter or its machine.
+
+## Status after the audit fixes (branch audit-fixes, 2026-12-06)
+
+Gateway and adapter changes only. The program was **not modified or redeployed**. Tested against mock chains and the real Gateway in-process; **nothing below was re-run on devnet**. File:line references above describe the code before these changes.
+
+| Finding (confirmed on devnet) | Status | What changed | What remains |
+|---|---|---|---|
+| 2: split payments avoid the approval threshold | **Fixed in the Gateway** | R-CUMULATIVE: allowed money in a rolling 24h window plus the new payment above the threshold is `STEP_UP CUMULATIVE_STEP_UP_THRESHOLD` | **Open on-chain and in the adapter:** `POST /payments` with an order id the Gateway does not know (the "plus 40 direct" step of the devnet run), or a direct agent-key transaction, is still limited per transaction only. The adapter also does not require a known order to be approved |
+| `POST /vaults` funds a vault for a revoked mandate, which can then be paid from | **Fixed in the adapter** | Vault creation and payments ask the Gateway for status and revocation first and fail closed; a revoke landing during creation closes the new vault | Anyone holding the keys can skip the adapter. Vaults left open before this change are not swept. If the Gateway is unreachable right after a creation, closing it relies on the Gateway's revocation retries |
+| 3: the vault address can be taken first | **Detected and reported, not prevented** | `409 VAULT_ADDRESS_TAKEN` from `POST /vaults` and `GET /vaults`; the Gateway writes it to the audit chain, returns `railErrors` and blocks solana payments of that mandate (R-VAULT) | **Without a program change the real owner can never create the vault at that address.** The mandate cannot use Solana; the person has to sign a new one, and someone who learns the new hash first can do it again |
+
+Not changed: no per-payment maximum on-chain or in the adapter (finding 1), findings 4 and 5, key custody.
+
+### Follow-up for Luka (program change, not done)
+
+1. Seed the vault with the owner as well: `["vault", owner, mandate_hash]`. `owner` signs `create_vault`, so a stranger can then only create vaults under their own key. The adapter's address derivation, pay guard and tests must change with it.
+2. Seeding alone does not cover the vault's token account: anyone can create the associated token account of any address, and `vault_token` uses `init`, so creation would still fail. Use `init_if_needed` there (mint and authority stay constrained). Found by reading `lib.rs`; not tried on a chain.
+3. For splitting: a cumulative unapproved-spend counter in `Vault`, and a per-payment maximum.

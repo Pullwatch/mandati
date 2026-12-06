@@ -2,7 +2,8 @@
 // The program enforces the vault limits on-chain; this service builds payments, and guard.ts decodes
 // and simulates each one before any key signs it.
 // Trust: the mandate (budget, threshold, merchants, expiry) is read from the Gateway and its
-// signature verified here; the approver key co-signs only when the Gateway shows an approved
+// signature verified here; before a vault is created or a payment built, the Gateway is asked again
+// whether the mandate is still live, and no answer means no (fail closed); the approver key co-signs only when the Gateway shows an approved
 // approval for exactly this order, merchant and amount. Otherwise the payment is still sent
 // without the co-signature and the program refuses it (ApprovalRequired).
 import { Hono, type Context } from "hono";
@@ -10,14 +11,15 @@ import { z } from "zod";
 import { Hex64, MandateId, MerchantId, mandateHash, OrderId, PositiveTetri, verifySignedMandate } from "@mandati/shared";
 import type { Approval, Order, SignedMandate } from "@mandati/shared";
 import type { Config, Merchant } from "./config.ts";
-import { SignRefused, signCheckedPay } from "./guard.ts";
-import { associatedTokenAddress, compileMessage, RpcError, TxError, type Pubkey, type Rpc } from "./solana.ts";
+import { SignRefused, signCheckedPay, vaultDifferences, type VaultExpectation } from "./guard.ts";
+import { associatedTokenAddress, compileMessage, RpcError, SYSTEM_PROGRAM, TxError, type Pubkey, type Rpc } from "./solana.ts";
 import { createVaultIx, decodeReceipt, decodeVault, DISCRIMINATORS, MAX_ID_LEN, MAX_MERCHANTS, payIx, programErrorName, receiptAddress, revokeIx, vaultAddress } from "./vault.ts";
 
 export class GatewayUnreachable extends Error {}
 
 export type GatewayClient = {
-  getMandate(id: string): Promise<{ signed: SignedMandate } | null>;
+  getMandate(id: string): Promise<{ signed: SignedMandate; status: "active" | "revoked" | "expired" } | null>;
+  getRevocation(id: string): Promise<{ status: "not_revoked" | "pending" | "confirmed" } | null>;
   getOrder(id: string): Promise<Order | null>;
   getApproval(id: string): Promise<Approval | null>;
 };
@@ -36,6 +38,7 @@ export function httpGateway(baseUrl: string): GatewayClient {
   }
   return {
     getMandate: (id) => get(`/mandates/${encodeURIComponent(id)}`),
+    getRevocation: (id) => get(`/mandates/${encodeURIComponent(id)}/revocation`),
     getOrder: (id) => get(`/orders/${encodeURIComponent(id)}`),
     getApproval: (id) => get(`/approvals/${encodeURIComponent(id)}`),
   };
@@ -95,6 +98,29 @@ export function createApp(deps: AppDeps) {
     return entry;
   }
 
+  type Refusal = { status: ErrStatus; code: string; message: string };
+  /** Asked fresh every time (never cached): null only if the Gateway positively says the mandate is live. Throws GatewayUnreachable. */
+  async function notLive(id: string): Promise<Refusal | null> {
+    const revoked: Refusal = { status: 409, code: "MANDATE_REVOKED", message: `mandate ${id} is revoked` };
+    const unclear: Refusal = { status: 502, code: "GATEWAY_BAD_ANSWER", message: `the Gateway gave no clear status for mandate ${id}` };
+    const row = await gateway.getMandate(id);
+    if (!row) return { status: 404, code: "MANDATE_NOT_FOUND", message: `the Gateway does not know mandate ${id}` };
+    if (row.status === "revoked") return revoked;
+    if (row.status === "expired") return { status: 409, code: "MANDATE_EXPIRED", message: `mandate ${id} has expired` };
+    if (row.status !== "active") return unclear;
+    const revocation = await gateway.getRevocation(id);
+    if (revocation?.status === "pending" || revocation?.status === "confirmed") return revoked;
+    return revocation?.status === "not_revoked" ? null : unclear;
+  }
+  const refuse = (c: Context, what: string, r: Refusal, details?: unknown) => {
+    log(`${what}: refused: ${r.code}`);
+    return fail(c, r.status, r.code, r.message, details);
+  };
+
+  /** Owner revokes the vault and takes the rest back. */
+  const sendRevoke = (vault: Pubkey) =>
+    rpc.sendAndConfirm(cfg.owner, [revokeIx({ programId: cfg.programId, owner: cfg.owner.publicKey, vault, mint: cfg.mint, ownerToken: cfg.ownerToken })]);
+
   /** Maps thrown errors to responses: program and guard refusals 422, infrastructure 502. */
   function failFrom(c: Context, e: unknown, what: string) {
     if (e instanceof SignRefused) {
@@ -134,6 +160,46 @@ export function createApp(deps: AppDeps) {
     return { merchants, unknown: ids.filter((id) => !cfg.merchants.has(id)) };
   }
 
+  /** What the vault of this signed mandate must look like with this machine's keys. */
+  const expectedVault = (md: { signed: SignedMandate; hash: string }): VaultExpectation => {
+    const m = md.signed.mandate;
+    return {
+      mint: cfg.mint,
+      agent: cfg.agent.publicKey,
+      vaultApprover: cfg.approver.publicKey,
+      vault: {
+        owner: cfg.owner.publicKey,
+        mandateHash: md.hash,
+        budget: m.budgetTetri,
+        stepUpAbove: m.stepUpAboveTetri,
+        expiresAt: Math.floor(Date.parse(m.expiresAt) / 1000),
+        merchants: vaultMerchants(m).merchants.map((x) => x.wallet),
+      },
+    };
+  };
+
+  type Occupant = { state: "free" } | { state: "ours" } | { state: "taken"; differs: string[]; owner?: string; agent?: string };
+  /** Who sits at the mandate's vault address. Anyone who knows the mandate hash can get there first. */
+  async function occupant(md: { signed: SignedMandate; hash: string; vault: Pubkey }): Promise<Occupant> {
+    const { accounts } = await rpc.getAccounts([md.vault, associatedTokenAddress(md.vault, cfg.mint)]);
+    const [vault, token] = accounts;
+    // Plain lamports sent to the address do not stop the program from creating the vault.
+    if (!vault || (vault.owner === SYSTEM_PROGRAM.base58 && vault.data.length === 0)) {
+      // The program creates the vault's token account itself and fails if somebody already made it.
+      return token && token.owner !== SYSTEM_PROGRAM.base58 ? { state: "taken", differs: ["token account created without a vault"] } : { state: "free" };
+    }
+    if (vault.owner !== cfg.programId.base58) return { state: "taken", differs: ["account is not owned by mandate_vault"] };
+    const v = decodeVault(vault.data);
+    const differs = vaultDifferences(v, expectedVault(md));
+    return differs.length ? { state: "taken", differs, owner: v.owner.base58, agent: v.agent.base58 } : { state: "ours" };
+  }
+
+  function addressTaken(c: Context, what: string, vault: Pubkey, o: Extract<Occupant, { state: "taken" }>) {
+    const { state: _, ...details } = o;
+    const message = `the vault address of this mandate is already taken (${o.differs.join(", ")}); this mandate cannot use the solana rail`;
+    return refuse(c, what, { status: 409, code: "VAULT_ADDRESS_TAKEN", message }, { vault: vault.base58, ...details });
+  }
+
   // ---------- POST /vaults ----------
   app.post("/vaults", async (c) => {
     const body = await readBody(c, VaultBody);
@@ -153,14 +219,17 @@ export function createApp(deps: AppDeps) {
       if (merchants.length === 0) return fail(c, 422, "NO_SOLANA_MERCHANTS", "no allowed merchant has a devnet wallet", { unknown });
       if (merchants.length > MAX_MERCHANTS) return fail(c, 422, "TOO_MANY_MERCHANTS", `a vault holds at most ${MAX_MERCHANTS} merchants`);
 
-      const existing = await rpc.getAccountData(md.vault);
-      if (existing) {
+      const dead = await notLive(m.id);
+      if (dead) return refuse(c, `create vault ${m.id}`, dead);
+
+      const found = await occupant(md);
+      if (found.state === "taken") return addressTaken(c, `create vault ${m.id}`, md.vault, found);
+      if (found.state === "ours") {
         log(`vault for ${m.id} already exists: ${md.vault.base58}`);
         return c.json({ vault: md.vault.base58, signature: await rpc.firstSignature(md.vault), existing: true });
       }
 
-      const signature = await rpc.sendAndConfirm(cfg.owner, [
-        createVaultIx({
+      const create = createVaultIx({
           programId: cfg.programId,
           owner: cfg.owner.publicKey,
           mint: cfg.mint,
@@ -175,8 +244,25 @@ export function createApp(deps: AppDeps) {
             approver: cfg.approver.publicKey,
             merchants: merchants.map((x) => x.wallet),
           },
-        }),
-      ]);
+        });
+      let signature: string;
+      try {
+        signature = await rpc.sendAndConfirm(cfg.owner, [create]);
+      } catch (e) {
+        // Somebody may have taken the address between the read and the transaction.
+        const now = await occupant(md).catch(() => null);
+        if (now?.state === "taken") return addressTaken(c, `create vault ${m.id}`, md.vault, now);
+        throw e;
+      }
+      // A revoke that arrived while the transaction was in flight may have found no vault: close it now.
+      const since = await notLive(m.id).catch(() => null); // no answer here: the Gateway's revocation keeps retrying
+      if (since?.code === "MANDATE_REVOKED") {
+        const closed = await sendRevoke(md.vault).catch((e) => {
+          log(`vault ${md.vault.base58}: revoke after create failed: ${e instanceof Error ? e.message : String(e)}`);
+          return null;
+        });
+        return refuse(c, `create vault ${m.id}`, since, { vault: md.vault.base58, signature, vaultRevoked: closed !== null, revokeSignature: closed });
+      }
       log(`vault ${md.vault.base58} for ${m.id}: ${m.budgetTetri} tetri, merchants ${merchants.map((x) => x.id).join(",")}${unknown.length ? ` (no wallet: ${unknown.join(",")})` : ""}  ${explorer("tx", signature)}`);
       return c.json({ vault: md.vault.base58, signature, merchants: merchants.map((x) => x.id), explorer: explorer("tx", signature) }, 201);
     } catch (e) {
@@ -193,6 +279,9 @@ export function createApp(deps: AppDeps) {
       const data = await rpc.getAccountData(md.vault);
       if (!data) return fail(c, 404, "VAULT_NOT_FOUND", `no vault on-chain for ${id}`, { vault: md.vault.base58 });
       const v = decodeVault(data);
+      const differs = vaultDifferences(v, expectedVault(md));
+      // A stranger's vault is never shown as this mandate's.
+      if (differs.length) return addressTaken(c, `read vault ${id}`, md.vault, { state: "taken", differs, owner: v.owner.base58, agent: v.agent.base58 });
       const vaultToken = associatedTokenAddress(md.vault, v.mint);
       const token = await rpc.getAccountData(vaultToken);
       const shop = (wallet: string) => [...cfg.merchants.values()].find((x) => x.wallet.base58 === wallet)?.id ?? wallet;
@@ -266,7 +355,7 @@ export function createApp(deps: AppDeps) {
 
   /** The approver co-signs only for an approved approval that matches this exact payment. */
   async function approvalProof(p: z.infer<typeof PaymentBody>, order: Order | null): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }> {
-    if (!order) return { ok: false, reason: "order unknown to the Gateway, or the Gateway is unreachable" };
+    if (!order) return { ok: false, reason: "order unknown to the Gateway" };
     if (!order.approvalId) return { ok: false, reason: "order has no approval" };
     const a = await gateway.getApproval(order.approvalId);
     if (!a || a.status !== "approved") return { ok: false, reason: `approval ${order.approvalId} is ${a?.status ?? "unknown"}` };
@@ -300,12 +389,13 @@ export function createApp(deps: AppDeps) {
         return c.json({ signature: await rpc.firstSignature(receipt), status: "captured", approved: r.approved, replayed: true });
       }
 
-      // If the Gateway has this order, the payment must be that order. An unknown order or an
-      // unreachable Gateway does not stop here: the program's own limits still apply (lock #2).
-      const order = await gateway.getOrder(p.orderId).catch((e) => {
-        if (e instanceof GatewayUnreachable) return null;
-        throw e;
-      });
+      // Nothing new is paid unless the Gateway says the mandate is live right now.
+      const dead = await notLive(p.mandateId);
+      if (dead) return refuse(c, `pay ${p.orderId}`, dead);
+
+      // If the Gateway has this order, the payment must be that order. An unknown order does not
+      // stop here: the program's own limits still apply (lock #2).
+      const order = await gateway.getOrder(p.orderId);
       if (order && (order.mandateId !== p.mandateId || order.merchantId !== p.merchantId || order.amountTetri !== p.amountTetri || order.rail !== "solana")) {
         log(`${p.orderId}: not signed, payment differs from the Gateway's order`);
         return fail(c, 422, "SIGN_REFUSED", "payment differs from the Gateway's order", { reason: "ORDER_MISMATCH" });
@@ -323,28 +413,17 @@ export function createApp(deps: AppDeps) {
         [payIx({ programId: cfg.programId, agent: cfg.agent.publicKey, approver, vault: md.vault, mint: cfg.mint, merchantToken: merchant.tokenAccount, orderId: p.orderId, amount: p.amountTetri })],
         await rpc.latestBlockhash(),
       );
-      const m = md.signed.mandate;
       const signed = await signCheckedPay(
         rpc,
         message,
         {
+          ...expectedVault(md),
           programId: cfg.programId,
-          mint: cfg.mint,
-          agent: cfg.agent.publicKey,
           approver,
-          vaultApprover: cfg.approver.publicKey,
           merchantWallet: merchant.wallet,
           merchantToken: merchant.tokenAccount,
           orderId: p.orderId,
           amount: p.amountTetri,
-          vault: {
-            owner: cfg.owner.publicKey,
-            mandateHash: md.hash,
-            budget: m.budgetTetri,
-            stepUpAbove: m.stepUpAboveTetri,
-            expiresAt: Math.floor(Date.parse(m.expiresAt) / 1000),
-            merchants: vaultMerchants(m).merchants.map((x) => x.wallet),
-          },
         },
         coSign ? [cfg.agent, cfg.approver] : [cfg.agent],
       );
@@ -364,10 +443,11 @@ export function createApp(deps: AppDeps) {
       if (!md) return fail(c, 404, "MANDATE_NOT_FOUND", `the Gateway does not know mandate ${id}`);
       const data = await rpc.getAccountData(md.vault);
       if (!data) return fail(c, 404, "VAULT_NOT_FOUND", `no vault on-chain for ${id}`, { vault: md.vault.base58 });
-      if (decodeVault(data).revoked) return c.json({ signature: null, alreadyRevoked: true });
-      const signature = await rpc.sendAndConfirm(cfg.owner, [
-        revokeIx({ programId: cfg.programId, owner: cfg.owner.publicKey, vault: md.vault, mint: cfg.mint, ownerToken: cfg.ownerToken }),
-      ]);
+      const v = decodeVault(data);
+      // Only its owner can revoke a vault: a stranger's is not ours to close, and holds none of our money.
+      if (v.owner.base58 !== cfg.owner.publicKey.base58) return addressTaken(c, `revoke ${id}`, md.vault, { state: "taken", differs: ["owner"], owner: v.owner.base58, agent: v.agent.base58 });
+      if (v.revoked) return c.json({ signature: null, alreadyRevoked: true });
+      const signature = await sendRevoke(md.vault);
       log(`revoked vault for ${id}  ${explorer("tx", signature)}`);
       return c.json({ signature, explorer: explorer("tx", signature) });
     } catch (e) {

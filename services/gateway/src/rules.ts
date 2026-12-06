@@ -12,6 +12,10 @@ export type RuleInput = {
   merchant: MerchantInfo | undefined;
   /** Budget already held by other orders of this mandate. */
   reservedTetri: number;
+  /** The adapter reported that a stranger holds this mandate's vault address. */
+  vaultAddressTaken?: boolean;
+  /** Money this mandate was already allowed to move inside the rolling approval window. undefined = skip R-CUMULATIVE. */
+  recentAllowedTetri?: number;
   plannedTotalTetri?: number;
   /** undefined = skip the price rule (used when re-checking after approval). null = shop unreachable. */
   quote?: Quote | null;
@@ -37,6 +41,9 @@ export function evaluate(input: RuleInput): RuleResult {
   const blocks: Reason[] = [];
   if (cart.mandateId !== m.id) blocks.push(r("CART_INVALID", "R-CART", "cart belongs to a different mandate"));
   if (!m.rails.includes(input.rail)) blocks.push(r("RAIL_NOT_ALLOWED", "R-RAIL", `rail ${input.rail} not in mandate`));
+  if (input.rail === "solana" && input.vaultAddressTaken) {
+    blocks.push(r("VAULT_ADDRESS_TAKEN", "R-VAULT", "someone else created an account at this mandate's vault address; it cannot pay on solana"));
+  }
   const badCats = [...new Set(cart.items.map((i) => i.category).filter((c) => !m.allowedCategories.includes(c)))];
   if (badCats.length) blocks.push(r("CATEGORY_NOT_ALLOWED", "R-CATEGORY", `categories not allowed: ${badCats.join(", ")}`));
   if (!input.merchant) {
@@ -57,6 +64,10 @@ export function evaluate(input: RuleInput): RuleResult {
   }
   if (amount > m.stepUpAboveTetri) {
     stepUps.push(r("ABOVE_STEP_UP_THRESHOLD", "R-STEPUP", `${formatGel(amount)} > ${formatGel(m.stepUpAboveTetri)} approval threshold`));
+  } else if (input.recentAllowedTetri !== undefined && input.recentAllowedTetri + amount > m.stepUpAboveTetri) {
+    // Splitting a purchase into small payments does not get around the person's approval.
+    stepUps.push(r("CUMULATIVE_STEP_UP_THRESHOLD", "R-CUMULATIVE",
+      `${formatGel(input.recentAllowedTetri)} recently allowed + ${formatGel(amount)} > ${formatGel(m.stepUpAboveTetri)} approval threshold`));
   }
   return { decision: stepUps.length ? "STEP_UP" : "ALLOW", reasons: stepUps, remainingBudgetTetri: remaining };
 }

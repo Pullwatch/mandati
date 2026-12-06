@@ -42,6 +42,8 @@ Fixed rules, no AI. Only the Gateway writes the audit log.
 | GET | `/audit?mandateId=mnd_...` | | `AuditEntry[]` (in `seq` order) | web |
 | GET | `/audit/verify?mandateId=mnd_...` | | `{ ok: true } \| { ok: false, seq, reason }` | web, judges |
 
+If the adapter answers `VAULT_ADDRESS_TAKEN` while the vault is being created, the mandate is still registered (`201`), the response additionally carries `railErrors: [{ rail: "solana", code: "VAULT_ADDRESS_TAKEN", message, messageKa }]`, a `rail.failed` audit entry (`refId` = mandateId, `payload.code`) is written, and every solana payment of that mandate is a `BLOCK`. A revocation counts such a vault as `no_vault`, confirmed at once.
+
 `POST /mandates` rejects (`403`, `MANDATE_SIGNATURE_INVALID`) unless `verifySignedMandate` passes, and records a `mandate.registered` audit entry holding `mandateHash`.
 
 ### Revocation
@@ -72,12 +74,16 @@ The rules run in this order. If R-MANDATE fails, evaluation stops there. Otherwi
 | R-MANDATE | `MANDATE_NOT_FOUND`, `MANDATE_SIGNATURE_INVALID`, `MANDATE_REVOKED`, `MANDATE_EXPIRED` | BLOCK |
 | R-CART | `CART_INVALID` (schema, `cart.mandateId` != `mandateId`), `CURRENCY_MISMATCH` | BLOCK |
 | R-RAIL | `RAIL_NOT_ALLOWED` | BLOCK |
+| R-VAULT | `VAULT_ADDRESS_TAKEN` (rail `solana`, and a stranger holds the mandate's vault address) | BLOCK |
 | R-CATEGORY | `CATEGORY_NOT_ALLOWED` (any item) | BLOCK |
 | R-MERCHANT | `MERCHANT_NOT_ALLOWED` (not in `allowedMerchants`, or unknown shop) | BLOCK |
 | R-PER-PAYMENT | `PER_PAYMENT_LIMIT_EXCEEDED` | BLOCK |
 | R-BUDGET | `BUDGET_EXCEEDED` (amount > budget - spent - held) | BLOCK |
 | R-PRICE | `PRICE_CHANGED` (the Gateway's own merchant quote differs from `cart`, or from `plannedTotalTetri`) | STEP_UP |
 | R-STEPUP | `ABOVE_STEP_UP_THRESHOLD` (amount > `stepUpAboveTetri`) | STEP_UP |
+| R-CUMULATIVE | `CUMULATIVE_STEP_UP_THRESHOLD` (amount alone is within `stepUpAboveTetri`, but amount + money allowed in the rolling window is above it) | STEP_UP |
+
+R-CUMULATIVE counts this mandate's orders in `authorized`, `held` or `captured` (with or without a past approval, each once) created in the last 24 hours (`STEP_UP_WINDOW_HOURS` on the Gateway). Pending, blocked, denied, failed, released and refunded orders do not count; an idempotent replay creates no order. So once the total passes the threshold, every further payment in the window asks.
 
 Effects:
 - **ALLOW**: the order is created with status `authorized`. The Gateway then asks the rail to hold or pay (TBC `POST /holds`, Solana `POST /payments`) and moves the order to `held`, or to `captured` on Solana.
@@ -185,6 +191,14 @@ This is lock #2: the Anchor program `mandate_vault` enforces the budget on-chain
 | POST | `/vaults/:mandateId/revoke` | `{}` | `{ signature }` |
 
 DEVGEL token: 1 token unit = 1 tetri (mint decimals 2).
+
+### A taken vault address
+
+The vault address depends on the mandate hash only, so anyone who learns the hash can create an account there first. `POST /vaults` reads the address before creating: an account that is not this mandate's vault (other owner, agent, approver, mint, hash, budget, threshold, expiry or shops), or the vault's token account existing without a vault, gives `409 VAULT_ADDRESS_TAKEN`, `details: { vault, differs, owner?, agent? }`. `GET /vaults/:mandateId` answers the same instead of showing a stranger's vault, and `/revoke` answers it when the owner differs. **Not fixed:** without a program change the real owner can never create a vault at that address; the way out is a new mandate.
+
+### The mandate must be live
+
+Before `POST /vaults` creates anything and before `POST /payments` builds a new payment, the adapter asks the Gateway (`GET /mandates/:id`, then `GET /mandates/:id/revocation`). Nothing is cached. It fails closed: `409 MANDATE_REVOKED` / `409 MANDATE_EXPIRED`, `404 MANDATE_NOT_FOUND`, `502 GATEWAY_UNREACHABLE` (no answer, also for the order or approval read), `502 GATEWAY_BAD_ANSWER` (unclear status). A retry of an already paid order still returns the original signature, and `/revoke` needs no live mandate. If a revoke arrives while a vault is being created, the adapter revokes the new vault and answers `409 MANDATE_REVOKED` (`details.vaultRevoked`). Consequence: with the Gateway switched off the adapter itself pays nothing; the program's own limits are only reached by direct calls while the Gateway runs (or by using the keys without the adapter).
 
 ### `GET /vaults/:mandateId`
 
