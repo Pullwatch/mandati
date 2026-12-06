@@ -148,12 +148,13 @@ test("revoked and unknown mandates are blocked", async () => {
   const h = await registered();
   const r = await h.req("POST", `/mandates/${MND}/revoke`, {});
   assert.deepEqual(r.body, { mandateId: MND, status: "revoked" }); // response shape unchanged
-  assert.deepEqual(h.calls.revoke, [{ mandateId: MND, rails: signed.mandate.rails }]); // lock #2 told too
+  assert.deepEqual(h.calls.vault, signed.mandate.rails.includes("solana") ? [MND] : []); // lock #2 told too
   assert.deepEqual((await h.authorize(groceryCart)).body.reasons.map((r: { code: string }) => r.code), ["MANDATE_REVOKED"]);
-  assert.equal((await h.req("POST", `/mandates/${MND}/revoke`, {})).body.status, "revoked"); // repeat: ok, rails asked again (retry)
-  assert.equal(h.calls.revoke.length, 2);
+  assert.equal((await h.req("POST", `/mandates/${MND}/revoke`, {})).body.status, "revoked"); // repeat: ok, same answer
+  const vaultCalls = h.calls.vault.length;
+  assert.equal(vaultCalls, 1, "a confirmed vault is not revoked again");
   assert.equal((await h.req("POST", "/mandates/mnd_doesnotexist1/revoke", {})).status, 404);
-  assert.equal(h.calls.revoke.length, 2);
+  assert.equal(h.calls.vault.length, vaultCalls);
   const other = await h.req("POST", "/payments/authorize", { mandateId: "mnd_doesnotexist1", cart: { ...groceryCart, mandateId: "mnd_doesnotexist1" }, rail: "tbc", idempotencyKey: "idem-unknown-1" });
   assert.equal(other.body.decision, "BLOCK");
   assert.equal(other.body.reasons[0].code, "MANDATE_NOT_FOUND");
