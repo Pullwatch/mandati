@@ -61,6 +61,7 @@ export function openBank(file: string, now: () => Date = () => new Date()) {
     hold: db.prepare("SELECT * FROM holds WHERE hold_id = ?"),
     holdByKey: db.prepare("SELECT * FROM holds WHERE idem_key = ?"),
     holdByOrder: db.prepare("SELECT * FROM holds WHERE order_id = ?"),
+    holds: db.prepare("SELECT * FROM holds ORDER BY rowid"),
     insertHold: db.prepare(
       "INSERT INTO holds (hold_id, order_id, mandate_id, merchant_id, idem_key, amount_tetri, status) VALUES (?, ?, ?, ?, ?, ?, 'held')",
     ),
@@ -80,8 +81,10 @@ export function openBank(file: string, now: () => Date = () => new Date()) {
   const unknownHold = (holdId: string) => err(404, "HOLD_NOT_FOUND", `unknown hold ${holdId}`);
 
   return {
+    db,
     getHold,
     usedTetri,
+    listHolds: (): Hold[] => (q.holds.all() as HoldRow[]).map(toHold),
 
     /** A cap is set once. Repeating it is harmless; changing it is refused, so nobody can raise a limit. */
     setCap(cap: Cap): Result<{ mandateId: string; capTetri: number; usedTetri: number }> {
