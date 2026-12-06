@@ -4,6 +4,7 @@ import { formatGel } from "@mandati/shared";
 import type { ReasonCode } from "@mandati/shared";
 import { fireScenario } from "../../lib/attacklab/client.ts";
 import type { LabReply } from "../../lib/attacklab/client.ts";
+import { hiddenCount, visibleItems } from "../../lib/shortList.ts";
 import { SCENARIO_IDS } from "../../lib/attacklab/contracts.ts";
 import type { Probe, RunResult, ScenarioId } from "../../lib/attacklab/contracts.ts";
 import { AUDIT_STATUS, CODE_FROM, LAB, LAYER, PROBE_STATUS, SCENARIO_TEXT, VERDICT } from "../../lib/attacklab/text.ts";
@@ -20,6 +21,22 @@ function Both({ x }: { x: Text }) {
   );
 }
 
+/** The first few lines, then a toggle; every line stays reachable. Raw shop text renders as text only. */
+function ShortList({ items, className, lang }: { items: readonly string[]; className: string; lang?: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const more = hiddenCount(items.length);
+  return (
+    <>
+      <ul className={className} lang={lang}>{visibleItems(items, open).map((line, i) => <li key={i}>{line}</li>)}</ul>
+      {more ? (
+        <button type="button" className="btn btn-quiet list-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? `${t(LAB.showFewer)} · ${LAB.showFewer.en}` : `${t(LAB.showAll)} ${items.length} · ${LAB.showAll.en} ${items.length}`}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 function ProbeRow({ probe }: { probe: Probe }) {
   const reason = probe.codeFrom === "gateway" && probe.code && Object.hasOwn(REASON, probe.code) ? REASON[probe.code as ReasonCode] : null;
   return (
@@ -32,7 +49,7 @@ function ProbeRow({ probe }: { probe: Probe }) {
       <p className="probe-code">
         {probe.code ? <><code>{probe.code}</code> <span className="muted">{probe.codeFrom ? CODE_FROM[probe.codeFrom] : ""}{reason ? ` · ${t(reason)}` : ""}</span></> : <span className="muted">{t(LAB.noCode)}</span>}
       </p>
-      <ul className="facts" lang="en">{probe.facts.map((f, i) => <li key={i}>{f}</li>)}</ul>
+      <ShortList items={probe.facts} className="facts" lang="en" />
     </li>
   );
 }
@@ -47,7 +64,7 @@ function Result({ result }: { result: RunResult }) {
         <h3><Both x={LAB.before} /></h3>
         {result.attemptedTetri === null ? null : <p className="target">{t(LAB.attempted)}: <b>{formatGel(result.attemptedTetri)}</b></p>}
         {/* Raw hostile shop text can be in here: React renders it as text, never as HTML. */}
-        <ul className="tried">{result.tried.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        <ShortList items={result.tried} className="tried" />
       </section>
       <section>
         <h3><Both x={LAB.after} /></h3>

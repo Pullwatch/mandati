@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatGel } from "@mandati/shared";
 import { loadMandate } from "../lib/actions.ts";
-import { ServiceError } from "../lib/api.ts";
 import { FAMILY, readFamily } from "../lib/family.ts";
 import { setSession } from "../lib/session.ts";
 import type { Session } from "../lib/session.ts";
@@ -64,7 +63,7 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
             <RevokeButton session={session} onDone={view.refresh} />
             <p className="muted small">{t(UI.newMandateWarn)}</p>
           </>
-        ) : status || (view.error instanceof ServiceError && view.error.code === "MANDATE_NOT_FOUND") ? (
+        ) : status ? (
           // Never offered while the status is unknown: that would drop a mandate that may still be live.
           <button type="button" className="btn btn-primary" onClick={() => setSession(null)}>{t(UI.newMandate)}</button>
         ) : null}
