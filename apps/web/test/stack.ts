@@ -60,11 +60,14 @@ export async function withStack(options: StackOptions, body: (globalCalls: strin
 
 export const unconfigured: Handler = () => Response.json({ ok: true, service: "solana-adapter", mode: "unconfigured", missing: ["agent keypair"] });
 
-export function devnet(payment: () => Response): Handler {
+/** FAKE devnet adapter. `spentAfterPayment` is what the vault shows once /payments was called (default: unchanged). */
+export function devnet(payment: () => Response, spentAfterPayment = 0): Handler {
+  let paid = false;
   return (req) => {
     const path = new URL(req.url).pathname;
     if (path === "/health") return Response.json({ ok: true, service: "solana-adapter", mode: "devnet" });
-    if (path === "/payments") return payment();
+    if (path === "/payments") return (paid = true), payment();
+    if (req.method === "GET" && path.startsWith("/vaults/")) return Response.json({ vault: "FakeVault", spentTetri: paid ? spentAfterPayment : 0, receiptCount: 0 });
     return Response.json({ vault: "FakeVault" }, { status: path === "/vaults" ? 201 : 200 });
   };
 }

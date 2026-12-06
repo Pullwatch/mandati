@@ -32,6 +32,14 @@ async function realStack() {
     store: store.openStore(":memory:"),
     outbound: rails.httpOutbound(),
     now: () => new Date("2026-12-05T09:30:00.000Z"),
+    // MOCK shops: quote the fixture carts' own prices, so the Gateway's price check passes.
+    quote: async (_m: unknown, items: { sku: string; quantity: number }[]) => {
+      const prices = new Map<string, number>();
+      for (const f of ["cart.grocery.json", "cart.pharmacy.json"])
+        for (const i of JSON.parse(readFileSync(new URL(import.meta.resolve(`@mandati/shared/fixtures/${f}`)), "utf8")).items) prices.set(i.sku, i.unitPriceTetri);
+      const out = items.map((i) => ({ sku: i.sku, unitPriceTetri: prices.get(i.sku) ?? 100 }));
+      return { items: out, totalTetri: items.reduce((s, i, n) => s + i.quantity * out[n]!.unitPriceTetri, 0) };
+    },
     revocation: { schedule: () => () => {}, log: () => {} },
   });
 
@@ -101,6 +109,45 @@ test("with the real Gateway: a squatted vault address is audited, reported at re
     const revocation = (await t.call(4000, "GET", `/mandates/${MND}/revocation`)).body;
     assert.deepEqual([revocation.rails.solana.confirmed, revocation.rails.solana.state], [true, "no_vault"]);
     assert.equal(t.chain.sent.length, 0, "nothing was ever signed for the stranger's vault");
+  } finally {
+    t.restore();
+  }
+});
+
+test("with the real Gateway: a direct call for an order it never decided is refused; its own ALLOW and approved STEP_UP pay", async () => {
+  const t = await realStack();
+  const fixture = (name: string) => JSON.parse(readFileSync(new URL(import.meta.resolve(`@mandati/shared/fixtures/${name}`)), "utf8"));
+  try {
+    assert.equal((await t.call(4000, "POST", "/mandates", t.signed)).status, 201);
+    const created = t.chain.sent.length; // create_vault
+
+    // The audit gap: under the 80 GEL threshold, no Gateway decision at all.
+    const direct = await t.call(4300, "POST", "/payments", { orderId: "ord_direct0000002", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 500 });
+    assert.deepEqual([direct.status, direct.body.error.code, direct.body.error.details.reason], [422, "SIGN_REFUSED", "ORDER_UNKNOWN"]);
+    assert.equal(t.chain.sent.length, created);
+
+    // ALLOW through the Gateway: the Gateway calls the adapter while the order is authorized.
+    const allow = (await t.call(4000, "POST", "/payments/authorize", { mandateId: MND, cart: fixture("cart.grocery.json"), rail: "solana", idempotencyKey: "idem-direct-allow" })).body;
+    assert.equal(allow.decision, "ALLOW", JSON.stringify(allow));
+    const paid = (await t.call(4000, "GET", `/orders/${allow.orderId}`)).body;
+    assert.deepEqual([paid.status, typeof paid.railRef], ["captured", "string"], JSON.stringify(paid));
+
+    // Replay of that order straight at the adapter: the original signature, nothing new sent.
+    const sent = t.chain.sent.length;
+    const replay = await t.call(4300, "POST", "/payments", { orderId: allow.orderId, mandateId: MND, merchantId: paid.merchantId, amountTetri: paid.amountTetri });
+    assert.deepEqual([replay.status, replay.body.replayed], [200, true]);
+    assert.equal(t.chain.sent.length, sent);
+
+    // STEP_UP: refused at the adapter while pending, paid with the approver's co-signature once approved.
+    const step = (await t.call(4000, "POST", "/payments/authorize", { mandateId: MND, cart: fixture("cart.pharmacy.json"), rail: "solana", idempotencyKey: "idem-direct-stepup" })).body;
+    assert.equal(step.decision, "STEP_UP", JSON.stringify(step));
+    const pending = await t.call(4300, "POST", "/payments", { orderId: step.orderId, mandateId: MND, merchantId: "kutaisi-pharmacy", amountTetri: step.amountTetri });
+    assert.deepEqual([pending.status, pending.body.error.details.reason], [422, "ORDER_NOT_AUTHORIZED"]);
+    assert.equal(t.chain.sent.length, sent);
+    assert.equal((await t.call(4000, "POST", `/approvals/${step.approvalId}/decide`, { approve: true, decidedBy: "test" })).status, 200);
+    const approved = (await t.call(4000, "GET", `/orders/${step.orderId}`)).body;
+    assert.equal(approved.status, "captured", JSON.stringify(approved));
+    assert.deepEqual(t.chain.sent.at(-1)!.extra, [t.config.approver.publicKey.base58]);
   } finally {
     t.restore();
   }

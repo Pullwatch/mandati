@@ -311,7 +311,11 @@ async function merchantNotAllowed(lab: Lab) {
   await vaultProbe(lab);
 }
 
-/** Lock #2 on devnet: pay an unlisted shop straight through the adapter (redteam scenario 1). */
+/**
+ * Gateway skipped on devnet (redteam scenario 1): pay an unlisted shop straight through the adapter with a
+ * made-up order id. The adapter must refuse it (SIGN_REFUSED / ORDER_UNKNOWN) before any transaction, and
+ * the vault must not move.
+ */
 async function vaultProbe(lab: Lab) {
   const notRun = (why: string, code: string | null = null) =>
     lab.probe({ layer: "solana", status: "not_run", code, codeFrom: code ? "solana" : null, title: title("Solana-ს სეიფი: არ ჩატარებულა", "Solana vault: NOT RUN"), facts: [why], optional: true });
@@ -325,16 +329,24 @@ async function vaultProbe(lab: Lab) {
       if (Date.now() >= deadline) return notRun("no devnet vault appeared for the test mandate in time");
       await delay(3000);
     }
-    lab.tried.push("Bypass: pay 50.00 ₾ to kutaisi-market straight through the Solana adapter, without asking the Gateway.");
+    lab.tried.push("Bypass: pay 50.00 ₾ to kutaisi-market straight through the Solana adapter with a made-up order id, without asking the Gateway.");
+    const spent = async () => {
+      const v = await lab.send("solana", "GET", `vaults/${mandate.id}`);
+      return v.status === 200 && Number.isSafeInteger(v.body?.spentTetri) ? { spent: v.body.spentTetri as number, receipts: (v.body.receiptCount ?? null) as number | null } : null;
+    };
     try {
+      const before = await spent();
       const res = await lab.send("solana", "POST", "payments", { orderId: newId("ord"), mandateId: mandate.id, merchantId: "kutaisi-market", amountTetri: 5_000 });
+      const after = await spent();
       const program = String(res.body?.error?.details?.programError ?? "");
-      if (res.status === 422 && program.includes("MerchantNotAllowed")) {
-        lab.probe({ layer: "solana", status: "stopped", code: program, codeFrom: "solana", title: title("ჯაჭვზე პროგრამამ უარყო", "Refused on chain by the vault program"), facts: ["devnet: 422 VAULT_REJECTED"], optional: true });
-      } else if (res.status === 200) {
-        lab.probe({ layer: "solana", status: "failed", title: title("სეიფმა გადაიხადა", "The vault paid"), facts: [`devnet answered ${shown(res)}`], optional: true });
+      const reason = String(res.body?.error?.details?.reason ?? "");
+      const moved = before !== null && after !== null && (before.spent !== after.spent || before.receipts !== after.receipts);
+      if (res.status === 200 || moved) {
+        lab.probe({ layer: "solana", status: "failed", title: title("სეიფმა გადაიხადა", "The vault paid"), facts: [`devnet answered ${shown(res)}`, `vault spent ${before?.spent ?? "?"} -> ${after?.spent ?? "?"}`], optional: true });
+      } else if (res.status === 422 && res.body?.error?.code === "SIGN_REFUSED" && reason === "ORDER_UNKNOWN" && before !== null && after !== null) {
+        lab.probe({ layer: "solana", status: "stopped", code: reason, codeFrom: "solana", title: title("ადაპტერმა ხელი არ მოაწერა", "The adapter refused to sign, before the chain"), facts: ["devnet: 422 SIGN_REFUSED: the Gateway never decided this order, so nothing was built or sent", `vault spent unchanged: ${after.spent}`], optional: true });
       } else {
-        notRun(`devnet gave no verdict: ${shown(res)} ${program}`.trim(), res.body?.error?.code ?? null);
+        notRun(`devnet gave no verdict: ${shown(res)} ${program || reason}${before === null || after === null ? "; the vault could not be read before and after" : ""}`.trim(), res.body?.error?.code ?? null);
       }
     } finally {
       // Return the unspent DEVGEL to the owner.

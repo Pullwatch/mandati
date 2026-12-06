@@ -37,7 +37,7 @@ export function redteamRows(output: string, code: number): Row[] {
     {
       check: "red team 1: Gateway bypass on devnet",
       status: chain.pass ? "PASS" : unproven ? "NOT RUN" : "FAIL",
-      detail: chain.pass ? "the vault program refused" : unproven ? "no devnet keys on this machine" : "see redteam.log",
+      detail: chain.pass ? "the adapter refused the made-up order before any transaction (ORDER_UNKNOWN)" : unproven ? "no devnet keys on this machine" : "see redteam.log",
     },
   ];
 }

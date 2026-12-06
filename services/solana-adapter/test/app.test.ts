@@ -36,7 +36,7 @@ function setup() {
   const orders = new Map<string, Order>();
   const approvals = new Map<string, Approval>();
   /** What the fake Gateway says; tests change it. */
-  const gw = { down: false, known: true, status: "active" as "active" | "revoked" | "expired", revocation: "not_revoked" as "not_revoked" | "pending" | "confirmed" };
+  const gw = { down: false, ordersDown: false, ordersGarbage: false, known: true, status: "active" as "active" | "revoked" | "expired", revocation: "not_revoked" as "not_revoked" | "pending" | "confirmed" };
   const reach = () => {
     if (gw.down) throw new GatewayUnreachable("down");
   };
@@ -51,6 +51,8 @@ function setup() {
     },
     async getOrder(id) {
       reach();
+      if (gw.ordersDown) throw new GatewayUnreachable("orders down");
+      if (gw.ordersGarbage) return { id, note: "not an order" } as unknown as Order;
       return orders.get(id) ?? null;
     },
     async getApproval(id) {
@@ -130,6 +132,7 @@ test("payments: below threshold pays without co-signature; retry returns the ori
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
   const pay = { orderId: "ord_grocery000001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 4500 };
+  t.order(pay.orderId, pay.merchantId, pay.amountTetri);
   const r = await t.call("POST", "/payments", pay);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual([r.body.status, r.body.approved], ["captured", false]);
@@ -153,13 +156,12 @@ test("payments: above threshold, approver co-signs only with a matching approved
   assert.equal(ok.body.approved, true);
   assert.deepEqual(t.sent.at(-1)!.extra, [t.config.approver.publicKey.base58]);
 
-  // pending approval: no co-signature, the program refuses
+  // pending approval: the Gateway has not said yes, so nothing is built or signed
   t.order("ord_pharmacy00002", "kutaisi-pharmacy", 9430, "pending");
   const sentBefore = t.sent.length;
   const approverBefore = t.approver.signed;
   const pending = await t.call("POST", "/payments", { orderId: "ord_pharmacy00002", mandateId: MND, merchantId: "kutaisi-pharmacy", amountTetri: 9430 });
-  assert.equal(pending.status, 422);
-  assert.deepEqual([pending.body.error.code, pending.body.error.details.programError], ["VAULT_REJECTED", "ApprovalRequired"]);
+  assert.deepEqual([pending.status, pending.body.error.code, pending.body.error.details.reason], [422, "SIGN_REFUSED", "APPROVAL_MISSING"]);
   assert.deepEqual([t.sent.length, t.approver.signed], [sentBefore, approverBefore]);
 
   // approved for 94.30 but asked to pay 150: not the Gateway's order, so nothing is even built
@@ -169,15 +171,22 @@ test("payments: above threshold, approver co-signs only with a matching approved
   assert.deepEqual([bigger.status, bigger.body.error.code, bigger.body.error.details.reason], [422, "SIGN_REFUSED", "ORDER_MISMATCH"]);
   assert.deepEqual([t.agent.signed, t.approver.signed], signedBefore);
 
-  // no order at the Gateway at all (Gateway bypassed)
+  // no order at the Gateway at all (Gateway bypassed): refused before anything is built
   const bypass = await t.call("POST", "/payments", { orderId: "ord_hijacked00001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 12000 }); // within the 155.70 left
-  assert.equal(bypass.body.error.details.programError, "ApprovalRequired");
+  assert.deepEqual([bypass.status, bypass.body.error.code, bypass.body.error.details.reason], [422, "SIGN_REFUSED", "ORDER_UNKNOWN"]);
+
+  // a Gateway that wrongly said ALLOW above the vault threshold: no co-signature, the program refuses (lock #2)
+  t.order("ord_grocery000009", "kutaisi-grocery", 12000);
+  const wrongAllow = await t.call("POST", "/payments", { orderId: "ord_grocery000009", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 12000 });
+  assert.deepEqual([wrongAllow.status, wrongAllow.body.error.details.programError], [422, "ApprovalRequired"]);
   assert.ok(t.logs.some((l) => l.includes("NO co-signature")));
+  assert.deepEqual([t.sent.length, t.approver.signed], [sentBefore, approverBefore]);
 });
 
 test("payments: a shop outside the vault's list is refused on-chain; unknown shop and bad ids before sending", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
+  t.order("ord_market0000001", "kutaisi-market", 1000); // a fooled Gateway said ALLOW; the program still refuses
   const market = await t.call("POST", "/payments", { orderId: "ord_market0000001", mandateId: MND, merchantId: "kutaisi-market", amountTetri: 1000 });
   assert.deepEqual([market.status, market.body.error.details.programError], [422, "MerchantNotAllowed"]);
   assert.equal(t.accounts.has(receiptAddress(t.config.programId, vaultAddress(t.config.programId, Buffer.from(HASH, "hex")), "ord_market0000001").base58), false);
@@ -207,10 +216,90 @@ test("revoke: owner signs once; repeated revoke is a no-op", async () => {
 });
 
 const grocery = { orderId: "ord_grocery000001", mandateId: MND, merchantId: "kutaisi-grocery", amountTetri: 4500 };
+/** The Gateway decided ALLOW for exactly the grocery payment. */
+const allow = (t: ReturnType<typeof setup>) => t.order(grocery.orderId, grocery.merchantId, grocery.amountTetri);
+
+test("fail closed: no payment without the Gateway's decision for exactly this order", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  const refusedAs = async (body: typeof grocery, status: number, code: string, reason: string, label: string) => {
+    const r = await t.call("POST", "/payments", body);
+    assert.deepEqual([r.status, r.body.error?.code, r.body.error?.details?.reason], [status, code, reason], `${label}: ${JSON.stringify(r.body)}`);
+  };
+  const order = (patch: Partial<Order>) => {
+    allow(t);
+    Object.assign(t.orders.get(grocery.orderId)!, patch);
+  };
+
+  // unknown order, under the 80 GEL threshold: the gap from the audit
+  await refusedAs(grocery, 422, "SIGN_REFUSED", "ORDER_UNKNOWN", "unknown order");
+  // known order, but not this payment
+  allow(t);
+  await refusedAs({ ...grocery, amountTetri: 4000 }, 422, "SIGN_REFUSED", "ORDER_MISMATCH", "wrong amount");
+  await refusedAs({ ...grocery, merchantId: "kutaisi-pharmacy" }, 422, "SIGN_REFUSED", "ORDER_MISMATCH", "wrong merchant");
+  order({ rail: "tbc" });
+  await refusedAs(grocery, 422, "SIGN_REFUSED", "ORDER_MISMATCH", "other rail");
+  // the Gateway did not (or not yet, or no longer) authorize it
+  for (const status of ["pending_approval", "blocked", "failed", "held", "captured", "released", "refunded"] as const) {
+    order({ status, decision: status === "blocked" ? "BLOCK" : "ALLOW" });
+    await refusedAs(grocery, 422, "SIGN_REFUSED", "ORDER_NOT_AUTHORIZED", status);
+  }
+  order({ decision: "BLOCK" });
+  await refusedAs(grocery, 422, "SIGN_REFUSED", "ORDER_NOT_AUTHORIZED", "BLOCK marked authorized");
+  // STEP_UP: only an approved approval for the same order, merchant and amount counts
+  for (const [status, patch, reason] of [
+    ["denied", {}, "APPROVAL_MISSING"],
+    ["expired", {}, "APPROVAL_MISSING"],
+    ["approved", { amountTetri: 9999 }, "APPROVAL_MISMATCH"],
+    ["approved", { merchantId: "kutaisi-pharmacy" }, "APPROVAL_MISMATCH"],
+    ["approved", { orderId: "ord_other00000001" }, "APPROVAL_MISMATCH"],
+  ] as const) {
+    t.order(grocery.orderId, grocery.merchantId, grocery.amountTetri, status);
+    Object.assign(t.approvals.get(t.orders.get(grocery.orderId)!.approvalId!)!, patch);
+    await refusedAs(grocery, 422, "SIGN_REFUSED", reason, `STEP_UP ${status} ${JSON.stringify(patch)}`);
+  }
+  order({ decision: "STEP_UP" }); // STEP_UP with no approval id at all
+  delete t.orders.get(grocery.orderId)!.approvalId;
+  await refusedAs(grocery, 422, "SIGN_REFUSED", "APPROVAL_MISSING", "STEP_UP without approval");
+  // the Gateway's mandate check passes but the order lookup fails, or answers nonsense
+  allow(t);
+  t.gw.ordersDown = true;
+  const down = await t.call("POST", "/payments", grocery);
+  assert.deepEqual([down.status, down.body.error.code], [502, "GATEWAY_UNREACHABLE"]);
+  t.gw.ordersDown = false;
+  t.gw.ordersGarbage = true;
+  await refusedAs(grocery, 502, "GATEWAY_BAD_ANSWER", "ORDER_UNREADABLE", "garbage order");
+  t.gw.ordersGarbage = false;
+
+  // nothing above was built, simulated, signed or sent
+  assert.deepEqual([t.agent.signed, t.approver.signed, t.chain.simulated.length, t.sent.length], [0, 0, 0, 1]); // the 1 is create_vault
+  assert.ok(t.logs.some((l) => l.includes("ORDER_UNKNOWN") && l.includes("refused")));
+
+  // and the same order, once the Gateway allows it, pays
+  allow(t);
+  const ok = await t.call("POST", "/payments", grocery);
+  assert.deepEqual([ok.status, ok.body.status, ok.body.approved], [200, "captured", false]);
+});
+
+test("approved STEP_UP under the threshold (e.g. a price jump) pays without co-signature; replay still answers after capture", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  t.order(grocery.orderId, grocery.merchantId, grocery.amountTetri, "approved");
+  const r = await t.call("POST", "/payments", grocery);
+  assert.deepEqual([r.status, r.body.approved], [200, false], JSON.stringify(r.body));
+  assert.deepEqual(t.sent.at(-1)!.extra, []);
+  // The Gateway now records the order as captured; a retry still gets the original signature, nothing new is sent.
+  t.orders.get(grocery.orderId)!.status = "captured";
+  const sent = t.sent.length;
+  const replay = await t.call("POST", "/payments", grocery);
+  assert.deepEqual([replay.status, replay.body.replayed, replay.body.signature], [200, true, `sig-created-${receiptAddress(t.config.programId, vaultAddress(t.config.programId, Buffer.from(HASH, "hex")), grocery.orderId).base58.slice(0, 6)}`]);
+  assert.equal(t.sent.length, sent);
+});
 
 test("payments: a refusing simulation means no key signs and nothing is sent", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
+  t.order(grocery.orderId, "kutaisi-market", grocery.amountTetri);
   const r = await t.call("POST", "/payments", { ...grocery, merchantId: "kutaisi-market" });
   assert.deepEqual([r.status, r.body.error.code, r.body.error.details.reason, r.body.error.details.programError], [422, "VAULT_REJECTED", "SIMULATION_FAILED", "MerchantNotAllowed"]);
   assert.deepEqual([t.agent.signed, t.approver.signed, t.sent.length], [0, 0, 1]); // the 1 is create_vault
@@ -220,6 +309,7 @@ test("payments: a simulation that moves a different amount is refused unsigned",
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
   const shop = t.config.merchants.get("kutaisi-grocery")!;
+  allow(t);
   t.chain.hooks.afterSimulate = (post) => post.set(shop.tokenAccount.base58, { owner: TOKEN_PROGRAM.base58, data: tokenData(t.config.mint, shop.wallet, 9999n) });
   const r = await t.call("POST", "/payments", grocery);
   assert.deepEqual([r.status, r.body.error.code, r.body.error.details.reason], [422, "SIGN_REFUSED", "BALANCE_DELTA_MISMATCH"]);
@@ -231,6 +321,7 @@ test("payments: a vault that differs from the signed mandate (created by someone
   await t.call("POST", "/vaults", t.vaultBody);
   const key = vaultAddress(t.config.programId, Buffer.from(HASH, "hex")).base58;
   const real = decodeVault(t.accounts.get(key)!.data);
+  allow(t);
   for (const forged of [{ ...real, stepUpAbove: 25000 }, { ...real, owner: randomKeypair().publicKey }, { ...real, merchants: [...real.merchants, randomKeypair().publicKey] }]) {
     t.accounts.set(key, { owner: t.config.programId.base58, data: vaultData(forged) });
     const r = await t.call("POST", "/payments", grocery);
@@ -242,6 +333,7 @@ test("payments: a vault that differs from the signed mandate (created by someone
 test("Gateway gone: fails closed, even with the mandate cached; nothing is signed or sent", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
+  allow(t);
   t.setGatewayDown(true);
   for (const [path, body] of [["/payments", grocery], ["/vaults", t.vaultBody]] as const) {
     const r = await t.call("POST", path, body);
@@ -269,6 +361,7 @@ test("revoked, expired, unknown or unclear mandate: no vault is created and noth
 
     const t = setup(); // vault made while active, mandate cached
     assert.equal((await t.call("POST", "/vaults", t.vaultBody)).status, 201);
+    allow(t);
     Object.assign(t.gw, says);
     const paid = await t.call("POST", "/payments", grocery);
     assert.deepEqual([paid.status, paid.body.error.code], [status, code], JSON.stringify(says));
@@ -276,12 +369,14 @@ test("revoked, expired, unknown or unclear mandate: no vault is created and noth
   }
   const live = setup();
   await live.call("POST", "/vaults", live.vaultBody);
+  allow(live);
   assert.equal((await live.call("POST", "/payments", grocery)).status, 200);
 });
 
 test("a revoked mandate: an already paid order still replays, and the vault can still be revoked", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
+  allow(t);
   await t.call("POST", "/payments", grocery);
   Object.assign(t.gw, { status: "revoked", revocation: "pending" });
   assert.equal((await t.call("POST", "/payments", grocery)).body.replayed, true);
@@ -304,6 +399,7 @@ test("a revoke that lands while the vault is being created closes the new vault"
 test("GET /vaults returns chain state, remaining allowance, receipts and explorer links", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
+  allow(t);
   const paid = await t.call("POST", "/payments", grocery);
   const { status, body } = await t.call("GET", `/vaults/${MND}`);
   assert.equal(status, 200, JSON.stringify(body));

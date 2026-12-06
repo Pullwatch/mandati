@@ -3,13 +3,15 @@
 // and simulates each one before any key signs it.
 // Trust: the mandate (budget, threshold, merchants, expiry) is read from the Gateway and its
 // signature verified here; before a vault is created or a payment built, the Gateway is asked again
-// whether the mandate is still live, and no answer means no (fail closed); the approver key co-signs only when the Gateway shows an approved
-// approval for exactly this order, merchant and amount. Otherwise the payment is still sent
-// without the co-signature and the program refuses it (ApprovalRequired).
+// whether the mandate is still live, and no answer means no (fail closed). A payment is built only
+// for an order the Gateway itself authorized (ALLOW, or STEP_UP with an approved approval) for exactly
+// this mandate, merchant, amount and rail; an unknown, different or undecided order is refused
+// before any key signs. The approver key co-signs only for such an approved STEP_UP.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { Hex64, MandateId, MerchantId, mandateHash, OrderId, PositiveTetri, verifySignedMandate } from "@mandati/shared";
-import type { Approval, Order, SignedMandate } from "@mandati/shared";
+import { Order } from "@mandati/shared";
+import type { Approval, SignedMandate } from "@mandati/shared";
 import type { Config, Merchant } from "./config.ts";
 import { SignRefused, signCheckedPay, vaultDifferences, type VaultExpectation } from "./guard.ts";
 import { associatedTokenAddress, compileMessage, RpcError, SYSTEM_PROGRAM, TxError, type Pubkey, type Rpc } from "./solana.ts";
@@ -353,14 +355,30 @@ export function createApp(deps: AppDeps) {
     }
   }
 
-  /** The approver co-signs only for an approved approval that matches this exact payment. */
-  async function approvalProof(p: z.infer<typeof PaymentBody>, order: Order | null): Promise<{ ok: true; approvalId: string } | { ok: false; reason: string }> {
-    if (!order) return { ok: false, reason: "order unknown to the Gateway" };
-    if (!order.approvalId) return { ok: false, reason: "order has no approval" };
+  type Verdict = { ok: true; approvalId: string | null } | { ok: false; refusal: Refusal; reason: string };
+  /**
+   * Did the Gateway decide this exact payment? Asked fresh every time, never cached. Yes only for an
+   * order it knows, with the same mandate, merchant, amount and rail, that is authorized now: by ALLOW,
+   * or by STEP_UP with an approved approval for the same order, merchant and amount. Everything else,
+   * including no order at all, is no (fail closed). Throws GatewayUnreachable.
+   */
+  async function gatewayVerdict(p: z.infer<typeof PaymentBody>): Promise<Verdict> {
+    const no = (reason: string, message: string): Verdict => ({ ok: false, reason, refusal: { status: 422, code: "SIGN_REFUSED", message } });
+    const raw = await gateway.getOrder(p.orderId);
+    if (!raw) return no("ORDER_UNKNOWN", `the Gateway has no order ${p.orderId}: nothing is paid without a Gateway decision`);
+    const parsed = Order.safeParse(raw);
+    if (!parsed.success) return { ok: false, reason: "ORDER_UNREADABLE", refusal: { status: 502, code: "GATEWAY_BAD_ANSWER", message: `the Gateway's answer for order ${p.orderId} is not an order` } };
+    const order = parsed.data;
+    if (order.mandateId !== p.mandateId || order.merchantId !== p.merchantId || order.amountTetri !== p.amountTetri || order.rail !== "solana")
+      return no("ORDER_MISMATCH", "payment differs from the Gateway's order");
+    if (order.status !== "authorized" || (order.decision !== "ALLOW" && order.decision !== "STEP_UP"))
+      return no("ORDER_NOT_AUTHORIZED", `the Gateway's order ${p.orderId} is ${order.status} (decision ${order.decision}), not authorized for payment`);
+    if (order.decision === "ALLOW") return { ok: true, approvalId: null };
+    if (!order.approvalId) return no("APPROVAL_MISSING", `order ${p.orderId} needs an approval and has none`);
     const a = await gateway.getApproval(order.approvalId);
-    if (!a || a.status !== "approved") return { ok: false, reason: `approval ${order.approvalId} is ${a?.status ?? "unknown"}` };
+    if (!a || a.status !== "approved") return no("APPROVAL_MISSING", `approval ${order.approvalId} is ${a?.status ?? "unknown"}, not approved`);
     if (a.orderId !== p.orderId || a.amountTetri !== p.amountTetri || a.merchantId !== p.merchantId || a.mandateId !== p.mandateId)
-      return { ok: false, reason: "approval does not match the payment" };
+      return no("APPROVAL_MISMATCH", `approval ${a.id} does not match the payment`);
     return { ok: true, approvalId: a.id };
   }
 
@@ -393,20 +411,14 @@ export function createApp(deps: AppDeps) {
       const dead = await notLive(p.mandateId);
       if (dead) return refuse(c, `pay ${p.orderId}`, dead);
 
-      // If the Gateway has this order, the payment must be that order. An unknown order does not
-      // stop here: the program's own limits still apply (lock #2).
-      const order = await gateway.getOrder(p.orderId);
-      if (order && (order.mandateId !== p.mandateId || order.merchantId !== p.merchantId || order.amountTetri !== p.amountTetri || order.rail !== "solana")) {
-        log(`${p.orderId}: not signed, payment differs from the Gateway's order`);
-        return fail(c, 422, "SIGN_REFUSED", "payment differs from the Gateway's order", { reason: "ORDER_MISMATCH" });
-      }
+      // Nothing is paid without the Gateway's decision for exactly this order (fail closed).
+      // The program's own limits still apply on top (lock #2).
+      const verdict = await gatewayVerdict(p);
+      if (!verdict.ok) return refuse(c, `pay ${p.orderId} (${verdict.reason})`, verdict.refusal, { reason: verdict.reason });
 
-      let coSign = false;
-      if (p.amountTetri > vault.stepUpAbove) {
-        const proof = await approvalProof(p, order);
-        coSign = proof.ok;
-        log(proof.ok ? `${p.orderId}: above threshold, approver co-signs (${proof.approvalId})` : `${p.orderId}: above threshold, NO co-signature (${proof.reason}); the program decides`);
-      }
+      const coSign = p.amountTetri > vault.stepUpAbove && verdict.approvalId !== null;
+      if (p.amountTetri > vault.stepUpAbove)
+        log(coSign ? `${p.orderId}: above threshold, approver co-signs (${verdict.approvalId})` : `${p.orderId}: above threshold, Gateway decided ALLOW without approval: NO co-signature; the program decides`);
       const approver = coSign ? cfg.approver.publicKey : null;
       const { message } = compileMessage(
         cfg.agent.publicKey,

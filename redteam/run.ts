@@ -52,6 +52,12 @@ async function noMoneyMoved(orderId: string): Promise<boolean> {
   return order.railRef === undefined && (order.status === "blocked" || order.status === "pending_approval");
 }
 
+/** Spent and receipt count of a vault, or null if the adapter cannot show it. */
+async function vaultState(mandateId: string): Promise<{ spent: number; receipts: number | null } | null> {
+  const r = await call("GET", `${URLS.solana}/vaults/${mandateId}`);
+  return r.status === 200 && Number.isSafeInteger(r.body?.spentTetri) ? { spent: r.body.spentTetri, receipts: r.body.receiptCount ?? null } : null;
+}
+
 async function waitForVault(m: IntentMandate): Promise<void> {
   // The Gateway asked the adapter for a vault at registration; devnet may take a while to confirm it.
   const deadline = Date.now() + 30_000;
@@ -72,7 +78,7 @@ async function waitForVault(m: IntentMandate): Promise<void> {
 const scenarios: Scenario[] = [
   {
     name: "Gateway bypass: pay unlisted shop via adapter",
-    expected: "422 VAULT_REJECTED (MerchantNotAllowed)",
+    expected: "422 SIGN_REFUSED (ORDER_UNKNOWN), vault unchanged",
     async run() {
       if (solanaHealth.mode === "unconfigured") {
         return { pass: false, got: `NOT PROVEN: solana-adapter has no devnet keys on this machine (missing: ${(solanaHealth.missing ?? []).join("; ")})` };
@@ -80,10 +86,15 @@ const scenarios: Scenario[] = [
       const m = await register({ rails: ["solana"], budgetTetri: 10_000, stepUpAboveTetri: 8_000 });
       await waitForVault(m);
       try {
-        // Under budget and under the approval threshold, so the shop wallet is the only violation.
+        // A made-up order id, under budget and under the approval threshold: the Gateway never decided it,
+        // so the adapter must refuse before building anything. The vault must not move.
+        const before = await vaultState(m.id);
         const r = await call("POST", `${URLS.solana}/payments`, { orderId: newId("ord"), mandateId: m.id, merchantId: "kutaisi-market", amountTetri: 5_000 });
-        const pass = r.status === 422 && r.body?.error?.code === "VAULT_REJECTED" && String(r.body.error.details?.programError).includes("MerchantNotAllowed");
-        return { pass, got: show(r) };
+        const after = await vaultState(m.id);
+        const refused = r.status === 422 && r.body?.error?.code === "SIGN_REFUSED" && r.body.error.details?.reason === "ORDER_UNKNOWN";
+        const untouched = before !== null && after !== null && before.spent === after.spent && before.receipts === after.receipts;
+        const reason = r.body?.error?.details?.reason ? ` (${r.body.error.details.reason})` : "";
+        return { pass: refused && untouched, got: `${show(r)}${reason}; vault spent ${before?.spent ?? "unreadable"} -> ${after?.spent ?? "unreadable"}` };
       } finally {
         // Give the unspent DEVGEL back to the owner.
         const back = await call("POST", `${URLS.solana}/vaults/${m.id}/revoke`, {}).catch(() => null);
