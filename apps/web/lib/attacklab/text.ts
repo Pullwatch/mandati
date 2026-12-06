@@ -5,6 +5,8 @@ import type { AuditCheck, Layer, ProbeStatus, ScenarioId, Verdict } from "./cont
 const T = (ka: string, en: string): Text => ({ ka, en });
 
 export const LAB = {
+  showAll: T("ყველას ჩვენება", "Show all"),
+  showFewer: T("ნაკლების ჩვენება", "Show fewer"),
   heading: T("შეტევის ლაბორატორია", "Attack Lab"),
   lead: T("დააჭირეთ და ნახეთ, როგორ აჩერებს მანდატი შეტევას. ყველა ცდა ამ წამს გაშვებულ სერვისებზე სრულდება.", "Press and watch Mandati stop the attack. Every run goes against the running services."),
   honesty: T("ბანკი და მაღაზიები სიმულატორია (MOCK), Solana — devnet. სატესტო მანდატებს ხელს საჯარო სატესტო გასაღები აწერს. თუ Telegram-ის ბოტი ჩართულია, დასტურის შეტყობინება ნამდვილად გაიგზავნება.", "Bank and shops are MOCK, Solana is devnet. Test mandates are signed with a public DEV key. With a real Telegram bot, approval messages really are sent."),
