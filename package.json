@@ -16,6 +16,7 @@
     "typecheck": "node scripts/dev/typecheck.ts",
     "verify": "node scripts/dev/verify.ts",
     "redteam": "node --env-file-if-exists=.env redteam/run.ts",
-    "test": "node --test \"scripts/dev/test/*.test.ts\" && pnpm -r --if-present test"
+    "solana:demo": "node scripts/solana/own-env.ts node scripts/solana/onchain-demo.ts",
+    "test": "node --test \"scripts/dev/test/*.test.ts\" \"scripts/solana/test/*.test.ts\" && pnpm -r --if-present test"
   }
 }
