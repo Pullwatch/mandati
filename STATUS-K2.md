@@ -25,3 +25,11 @@
 - The browser calls /api/<service>/... on :3000 and the app forwards (Gateway has no CORS). Allow-list: no payments/authorize, approval decide or rail-events.
 - Next: live run with the agent :4500; Android check (adb reverse tcp:3000 tcp:3000, since signing and install need localhost or HTTPS); native-speaker proofread of Georgian.
 - Needed from the other side: .env.example (optional) NEXT_PUBLIC_GATEWAY_URL, NEXT_PUBLIC_AGENT_URL, NEXT_PUBLIC_TBC_URL, NEXT_PUBLIC_SOLANA_URL (defaults localhost 4000/4500/4100/4300) + a DECISIONS.md line; pnpm-lock.yaml changed (next, react, react-dom; typescript ~5.6.3 because 5.9 fails to type-check packages/shared); app/control inherits only the root layout (fonts, color tokens).
+
+## Attack Lab (branch k2-attacklab)
+- Done: http://localhost:3000/attack-lab, 8 one-button attacks, server route POST /api/attack-lab/run (reuses redteam/lib.ts; never calls payments/authorize, only the agent does). Result card: what was tried (plain text), stopping layer, refusal code and who sent it, audit chain check, STOPPED / NOT STOPPED / NOT RUN. 20 new tests (web 31), pnpm test green, web build passes.
+- Live run (2026-12-05, `pnpm dev`, no .env, bank + shops + approver MOCK): 8/8 STOPPED, audit verifies. Solana vault probe NOT RUN (adapter unconfigured). Page answered 200; its look was NOT checked in a browser.
+- Honest limits: wrong category and unlisted merchant are stopped by the agent's mandate filter before any payment request (with a control run), so Gateway CATEGORY_NOT_ALLOWED / MERCHANT_NOT_ALLOWED are not exercised there (pnpm redteam covers category). TBC sim has no cap revoke. Tamper test edits a copy of the log, not the Gateway DB.
+- The lab server presses approve on approvals of its own throwaway mandates (decidedBy attack-lab). With a real Telegram token each such attack sends a real message. The route has no login: anyone who reaches :3000 can fire it.
+- Next: browser/projector check; run on Luka's machine with devnet keys; Georgian proofread; test imports other services' sources read-only (in-process stack).
+- Needed from the other side: Luka: run the "merchant not on the allow-list" attack with devnet keys; OK a DECISIONS.md line for the web endpoint /api/attack-lab/run (the web server now calls approval decide and tbc /holds for lab mandates).

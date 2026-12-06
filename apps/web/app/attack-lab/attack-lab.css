@@ -1,0 +1,46 @@
+/* Attack Lab: the passbook look from wallet.css, sized up so a result reads from the back of a room. */
+.wallet.lab { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+.lab h1 small, .lab h2 small, .lab h3 small, .lab .verdict small, .lab .probe-layer small { display: block; font-family: var(--font-sans), system-ui, sans-serif; font-size: max(0.55em, 0.8125rem); font-weight: 500; color: var(--ink-2); }
+.lab-intro { display: grid; gap: 0.7rem; }
+.wallet .attacks { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.attack { gap: 0.9rem; align-content: start; }
+.attack p > span { display: block; }
+.attack-head { display: flex; gap: 0.85rem; align-items: flex-start; }
+.attack-no { flex: none; width: 2.4rem; height: 2.4rem; border: 1.5px solid var(--wine); border-radius: 50%; display: grid; place-items: center; color: var(--wine); font-family: var(--font-serif), Georgia, serif; font-weight: 700; }
+.attack .btn { width: 100%; }
+
+.result { --tone: var(--ink-2); --tone-wash: #e2e8e7; display: grid; gap: 1.1rem; border-top: 2px solid var(--ink); padding-top: 1rem; min-width: 0; }
+.result-stopped { --tone: var(--vine); --tone-wash: var(--vine-wash); }
+.result-failed { --tone: var(--red); --tone-wash: var(--red-wash); }
+.result-not_run { --tone: var(--amber); --tone-wash: var(--amber-wash); }
+.verdict { background: var(--tone-wash); color: var(--tone); border: 3px solid var(--tone); border-radius: 8px; padding: 0.7rem 1rem; text-align: center; font-family: var(--font-serif), Georgia, serif; font-weight: 700; font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.15; }
+.lab .verdict small { color: var(--tone); font-weight: 700; letter-spacing: 0.04em; }
+.by { font-size: 1.15rem; }
+.result section { display: grid; gap: 0.6rem; min-width: 0; }
+.target b { font-family: var(--font-serif), Georgia, serif; font-size: 1.5rem; }
+.wallet .tried { display: grid; gap: 0.4rem; }
+.tried li { background: var(--wine-wash); border-left: 4px solid var(--wine); border-radius: 4px; padding: 0.55rem 0.75rem; font-family: ui-monospace, Consolas, var(--font-sans), monospace; font-size: 0.9rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.wallet .probes { display: grid; gap: 0.7rem; }
+.probe { --tone: var(--amber); --tone-wash: var(--amber-wash); border: 1px solid var(--line); border-left: 8px solid var(--tone); border-radius: 6px; padding: 0.8rem 0.9rem; display: grid; gap: 0.45rem; min-width: 0; }
+.probe-stopped { --tone: var(--vine); --tone-wash: var(--vine-wash); }
+.probe-failed { --tone: var(--red); --tone-wash: var(--red-wash); background: var(--red-wash); }
+.probe-layer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; align-items: flex-start; font-family: var(--font-serif), Georgia, serif; font-size: 1.25rem; font-weight: 700; }
+.probe-status { font-family: var(--font-sans), system-ui, sans-serif; font-size: 0.85rem; color: var(--tone); background: var(--tone-wash); border-radius: 999px; padding: 0.1rem 0.7rem; }
+.probe-code code { font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.wallet .facts { display: grid; gap: 0.25rem; }
+.facts li { font-size: 0.9rem; color: var(--ink-2); overflow-wrap: anywhere; }
+
+.chain { --tone: var(--amber); --tone-wash: var(--amber-wash); display: grid; gap: 0.15rem; background: var(--tone-wash); border-radius: 8px; padding: 0.75rem 0.95rem; overflow-wrap: anywhere; }
+.chain b { color: var(--tone); font-size: 1.15rem; }
+.chain span { font-size: 0.85rem; }
+.chain-verified { --tone: var(--vine); --tone-wash: var(--vine-wash); }
+.chain-broken { --tone: var(--red); --tone-wash: var(--red-wash); }
+
+@media (min-width: 52rem) {
+  .wallet.lab .top { padding-block: 1.5rem 1rem; }
+  .wallet.lab main { max-width: 72rem; }
+  .wallet .attacks { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* A card with a result takes the full width, for the projector. */
+  .attack:has(.result) { grid-column: 1 / -1; font-size: 1.1rem; }
+}
