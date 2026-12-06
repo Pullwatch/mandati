@@ -24,11 +24,15 @@ const TIMEOUT_MS = 30_000;
 
 /** Fetch with a 30s timeout. Non-2xx is still returned; network/timeout errors throw. */
 export async function call(method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
-  const init: RequestInit = { method, signal: AbortSignal.timeout(TIMEOUT_MS) };
+  const headers: Record<string, string> = {};
+  const init: RequestInit = { method, headers, signal: AbortSignal.timeout(TIMEOUT_MS) };
   if (body !== undefined) {
-    init.headers = { "content-type": "application/json" };
+    headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
   }
+  // Only the two calls that decide an approval carry the shared secret, when one is configured.
+  const token = process.env.APPROVER_TOKEN?.trim();
+  if (token && method === "POST" && /\/(approvals\/[^/]+\/decide|dev\/press)$/.test(new URL(url).pathname)) headers["x-approver-token"] = token;
   const res = await fetch(url, init);
   const text = await res.text();
   let parsed: any = null;

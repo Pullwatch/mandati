@@ -4,6 +4,8 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Approval, AuditEntry, Cart, Decision, Order, OrderStatus, SignedMandate } from "@mandati/shared";
 
+import type { RevocationRecord } from "./revocation.ts";
+
 export type MandateStatus = "active" | "revoked";
 export type MandateRow = { signed: SignedMandate; mandateHash: string; status: MandateStatus };
 export type OrderRow = { order: Order; cart: Cart; decision: Decision; idempotencyKey: string; requestHash: string };
@@ -27,6 +29,7 @@ export function openStore(file: string) {
     CREATE TABLE IF NOT EXISTS approvals (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, mandate_id TEXT NOT NULL, approval_json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS revocations (mandate_id TEXT PRIMARY KEY, record_json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit (
       mandate_id TEXT NOT NULL, seq INTEGER NOT NULL, entry_json TEXT NOT NULL, PRIMARY KEY (mandate_id, seq)
     );
@@ -48,6 +51,9 @@ export function openStore(file: string) {
        WHERE mandate_id = ? AND id != ? AND status IN (${RESERVING_STATUSES.map(() => "?").join(",")})`,
     ),
     spent: db.prepare("SELECT COALESCE(SUM(amount_tetri), 0) AS total FROM orders WHERE mandate_id = ? AND status = ?"),
+    revoked: db.prepare("SELECT id FROM mandates WHERE status = 'revoked'"),
+    saveRevocation: db.prepare("INSERT INTO revocations (mandate_id, record_json) VALUES (?, ?) ON CONFLICT (mandate_id) DO UPDATE SET record_json = excluded.record_json"),
+    getRevocation: db.prepare("SELECT record_json FROM revocations WHERE mandate_id = ?"),
     insertApproval: db.prepare("INSERT INTO approvals (id, order_id, mandate_id, approval_json) VALUES (?, ?, ?, ?)"),
     updateApproval: db.prepare("UPDATE approvals SET approval_json = ? WHERE id = ?"),
     getApproval: db.prepare("SELECT approval_json FROM approvals WHERE id = ?"),
@@ -76,6 +82,17 @@ export function openStore(file: string) {
     },
     setMandateStatus(id: string, status: MandateStatus): void {
       q.setMandateStatus.run(status, id);
+    },
+
+    listRevokedMandateIds(): string[] {
+      return (q.revoked.all() as { id: string }[]).map((r) => r.id);
+    },
+    saveRevocation(record: RevocationRecord): void {
+      q.saveRevocation.run(record.mandateId, JSON.stringify(record));
+    },
+    getRevocation(mandateId: string): RevocationRecord | undefined {
+      const r = q.getRevocation.get(mandateId) as { record_json: string } | undefined;
+      return r && JSON.parse(r.record_json);
     },
 
     insertOrder(row: OrderRow): void {

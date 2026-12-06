@@ -2,11 +2,20 @@
   "name": "mandati",
   "private": true,
   "version": "0.0.0",
-  "engines": { "node": ">=22" },
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": { "node": ">=22.18" },
   "scripts": {
-    "dev": "pnpm -r --parallel --if-present dev",
+    "dev": "node scripts/dev/ensure-env.mjs && node scripts/dev/stack.ts",
+    "dev:stop": "node scripts/dev/stop.ts",
+    "demo:smoke": "node scripts/dev/smoke.ts",
+    "demo:rehearse": "node scripts/dev/rehearse.ts",
+    "doctor": "node scripts/dev/doctor.mjs",
+    "preflight": "node scripts/dev/doctor.mjs",
     "build": "pnpm -r --if-present build",
-    "redteam": "node redteam/run.ts",
-    "test": "pnpm -r --if-present test"
+    "typecheck": "node scripts/dev/typecheck.ts",
+    "verify": "node scripts/dev/verify.ts",
+    "redteam": "node --env-file-if-exists=.env redteam/run.ts",
+    "test": "node --test \"scripts/dev/test/*.test.ts\" && pnpm -r --if-present test"
   }
 }

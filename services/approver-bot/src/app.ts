@@ -1,4 +1,5 @@
 // Approver bot HTTP API (docs/API.md): POST /notify from the Gateway.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
@@ -8,9 +9,12 @@ import type { Bot } from "./bot.ts";
 
 const DevPress = z.object({ approvalId: ApprovalId, approve: z.boolean() }).strict();
 
-export function createApp(bot: Bot) {
+const sameSecret = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+
+/** With `approverToken` set, /dev/press needs it too: otherwise this port would approve on anyone's behalf. */
+export function createApp(bot: Bot, options: { approverToken?: string } = {}) {
   const app = new Hono();
-  const fail = (c: Context, status: 400 | 404 | 500 | 502, code: string, message: string) =>
+  const fail = (c: Context, status: 400 | 401 | 404 | 500 | 502, code: string, message: string) =>
     c.json({ error: { code, message } }, status);
 
   async function parse<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
@@ -35,6 +39,9 @@ export function createApp(bot: Bot) {
   // MOCK mode only: simulates pressing a Telegram button. Disabled when a real bot token is set.
   app.post("/dev/press", async (c) => {
     if (bot.mode !== "mock") return fail(c, 404, "NOT_FOUND", "only available without TELEGRAM_BOT_TOKEN");
+    if (options.approverToken && !sameSecret(options.approverToken, c.req.header("x-approver-token") ?? "")) {
+      return fail(c, 401, "APPROVER_TOKEN_REQUIRED", "APPROVER_TOKEN is set: send it in the x-approver-token header");
+    }
     const p = await parse(c, DevPress);
     if (p instanceof Response) return p;
     const outcome = await bot.decide(p.approvalId, p.approve, "mock:dev-press");

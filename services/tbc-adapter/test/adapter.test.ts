@@ -41,7 +41,12 @@ async function world(opts: { payThroughTpay?: boolean } = {}) {
   };
   const outbound: Outbound = {
     registerCaps: async (a) => void (await post("/caps", { mandateId: a.mandateId, capTetri: a.budgetTetri, expiresAt: a.expiresAt })),
-    revokeRails: async () => {},
+    // These tests are about the adapter reconciler releasing holds, so the Gateway own release cannot reach the bank here.
+    listHolds: async () => {
+      throw new Error("not under test");
+    },
+    releaseHold: async () => {},
+    revokeVault: async () => ({ state: "revoked" as const, signature: null }),
     pay: async (o) => {
       if (opts.payThroughTpay) {
         const p = await rail.createPreAuth({ orderId: o.id, mandateId: o.mandateId, merchantId: o.merchantId, amountTetri: o.amountTetri, returnUrl: "http://localhost:3000", callbackUrl: "http://localhost:4150/callback" });

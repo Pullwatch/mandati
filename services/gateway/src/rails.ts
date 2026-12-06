@@ -1,14 +1,13 @@
 // Outbound calls to the payment rails and the approver bot (shapes per docs/API.md).
+import { z } from "zod";
 import type { Approval, Order } from "@mandati/shared";
+import type { RevocationRails } from "./revocation.ts";
 
 export type RailResult = { ok: true; status: "held" | "captured"; railRef: string } | { ok: false; detail: string };
 
-export interface Outbound {
+export interface Outbound extends RevocationRails {
   /** Lock #1 / #2 setup when a mandate is registered. Best effort: failures are logged, not fatal. */
   registerCaps(args: { mandateId: string; mandateHash: string; budgetTetri: number; expiresAt: string; rails: string[]; allowedMerchants?: string[] }): Promise<void>;
-  /** Revoke the mandate on the rails too. Solana: the owner revokes the vault on-chain and the rest is refunded.
-   *  TBC sim has no cap-release endpoint. Best effort: failures are logged, not fatal. */
-  revokeRails(args: { mandateId: string; rails: string[] }): Promise<void>;
   /** TBC: place a hold. Solana: pay through the vault. */
   pay(order: Order): Promise<RailResult>;
   notifyApprover(approval: Approval): Promise<void>;
@@ -34,6 +33,20 @@ async function post(url: string, body: unknown): Promise<{ status: number; json:
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errCode = (json: Record<string, unknown>) => String((json.error as { code?: unknown } | undefined)?.code ?? "");
+
+const BankHolds = z.object({
+  holds: z.array(
+    z.object({
+      holdId: z.string().min(1),
+      orderId: z.string(),
+      mandateId: z.string(),
+      amountTetri: z.number().int().nonnegative(),
+      capturedTetri: z.number().int().nonnegative(),
+      status: z.enum(["held", "captured", "released", "refunded"]),
+    }),
+  ),
+});
 
 export function httpOutbound(urls: OutboundUrls = DEFAULT_URLS): Outbound {
   return {
@@ -54,10 +67,24 @@ export function httpOutbound(urls: OutboundUrls = DEFAULT_URLS): Outbound {
       }
     },
 
-    async revokeRails(a) {
-      if (!a.rails.includes("solana")) return;
-      const res = await post(`${urls.solana}/vaults/${encodeURIComponent(a.mandateId)}/revoke`, {}).catch((e) => ({ status: 0, json: { error: errText(e) } }));
-      if (res.status >= 300 || res.status === 0) console.warn(`[gateway] solana revoke failed for ${a.mandateId}: ${res.status} ${JSON.stringify(res.json)}`);
+    // Lock #1. GET /holds is a simulator call; a real bank adapter has to provide the same list.
+    async listHolds(mandateId) {
+      const res = await fetch(`${urls.tbc}/holds?mandateId=${encodeURIComponent(mandateId)}`, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`tbc GET /holds answered ${res.status}`);
+      return BankHolds.parse(await res.json()).holds;
+    },
+
+    async releaseHold(holdId) {
+      const { status, json } = await post(`${urls.tbc}/holds/${encodeURIComponent(holdId)}/release`, {});
+      if (status !== 200) throw new Error(`tbc release answered ${status} ${errCode(json)}`);
+    },
+
+    // Lock #2: the owner revokes the vault on chain and the rest is refunded.
+    async revokeVault(mandateId) {
+      const { status, json } = await post(`${urls.solana}/vaults/${encodeURIComponent(mandateId)}/revoke`, {});
+      if (status === 200) return { state: "revoked", signature: typeof json.signature === "string" ? json.signature : null };
+      if (status === 404 && errCode(json) === "VAULT_NOT_FOUND") return { state: "no_vault" };
+      throw new Error(`solana revoke answered ${status} ${errCode(json)}`);
     },
 
     async pay(order) {

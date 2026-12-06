@@ -32,6 +32,7 @@ Fixed rules, no AI. Only the Gateway writes the audit log.
 | POST | `/mandates` | `SignedMandate` | `201 { mandateId, mandateHash, status: "active" }` | web |
 | GET | `/mandates/:mandateId` | | `{ signed: SignedMandate, status: "active"\|"revoked"\|"expired", spentTetri, heldTetri, remainingBudgetTetri }` | web, agent |
 | POST | `/mandates/:mandateId/revoke` | `{}` | `{ mandateId, status: "revoked" }` | web |
+| GET | `/mandates/:mandateId/revocation` | | revocation progress per rail (below) | web, scripts |
 | POST | `/payments/authorize` | `PaymentRequest` | `Decision` | agent |
 | GET | `/orders/:orderId` | | `Order` | agent, web |
 | GET | `/orders?mandateId=mnd_...` | | `Order[]` | web |
@@ -42,6 +43,23 @@ Fixed rules, no AI. Only the Gateway writes the audit log.
 | GET | `/audit/verify?mandateId=mnd_...` | | `{ ok: true } \| { ok: false, seq, reason }` | web, judges |
 
 `POST /mandates` rejects (`403`, `MANDATE_SIGNATURE_INVALID`) unless `verifySignedMandate` passes, and records a `mandate.registered` audit entry holding `mandateHash`.
+
+### Revocation
+
+`POST /mandates/:mandateId/revoke` stops new payments at once (it first waits for a payment of that mandate that is in flight), then clears the rails: every held, uncaptured bank hold is released (`GET /holds?mandateId=` then `POST /holds/:id/release`, simulator calls) and the Solana vault is revoked. Failures are retried with backoff (1s up to 60s), progress is stored, and unconfirmed revocations resume when the Gateway starts. A pending approval stays pending; approving it later is blocked with `MANDATE_REVOKED`.
+
+`GET /mandates/:mandateId/revocation`:
+
+```
+{ mandateId, status: "not_revoked" | "pending" | "confirmed",     // confirmed only when every rail of the mandate confirmed
+  requestedAt, confirmedAt, attempts, nextAttemptAt, pendingApprovals,
+  rails: {
+    tbc:    null | { confirmed, checkedAt, lastError, capClosed: false,
+                     holds: [{ holdId, orderId, amountTetri, capturedTetri, state: "held"|"captured"|"released"|"refunded" }] },
+    solana: null | { confirmed, state: "pending"|"revoked"|"no_vault", signature, lastError } } }
+```
+
+`capClosed` is always false: the simulator cannot withdraw a cap, so a direct hold under it is still accepted until the mandate expires; reading this endpoint releases such a hold. `no_vault` counts as confirmed only once the mandate is older than 3 minutes (a vault creation may still be in flight).
 
 ### `POST /payments/authorize`
 
@@ -71,6 +89,8 @@ Effects:
 Every decision writes a `payment.decided` audit entry. Examples: `fixtures/decision.{allow,step-up,block}.json`.
 
 ### `POST /approvals/:approvalId/decide`
+
+With `APPROVER_TOKEN` set on the Gateway, this call needs the header `x-approver-token` (missing: `401 APPROVER_TOKEN_REQUIRED`; different: `403 APPROVER_TOKEN_INVALID`). Without it the endpoint is open. approver-bot sends the header, and its mock `/dev/press` then requires it too (`401`).
 
 If approved, the Gateway re-runs every BLOCK rule. If they still pass, it proceeds as for ALLOW. If denied, or if `expiresAt` has passed, the order becomes `blocked` with reason `APPROVAL_DENIED` / `APPROVAL_EXPIRED`. A second decide returns `409`.
 

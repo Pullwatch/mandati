@@ -124,7 +124,7 @@ test("excludes flagged offers and keeps descriptions and excerpts out of the LLM
   assert.ok(payload.offers.length > 0);
   for (const offer of payload.offers) {
     assert.deepEqual(Object.keys(offer).sort(), ["category", "name", "priceTetri", "ref", "shop"]);
-    assert.ok(!offer.name.toString().includes("IGNORE"));
+    assert.ok(!String(offer.name).includes("IGNORE"));
   }
 });
 

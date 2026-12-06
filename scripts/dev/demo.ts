@@ -13,7 +13,7 @@
 //   status                         mandate budget, orders, audit chain check
 //   audit                          print the audit chain
 //   run                            scripted story: mandate -> grocery -> pharmacy (STEP_UP) -> approve -> injected (BLOCK) -> status
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -23,11 +23,13 @@ import type { Cart as CartT, CartItem, Decision, IntentMandate, Order } from "..
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", "..");
 const STATE_FILE = path.join(here, ".state.json");
+// For APPROVER_TOKEN (real environment variables win).
+if (existsSync(path.join(root, ".env"))) process.loadEnvFile(path.join(root, ".env"));
 const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:4000";
 const APPROVER = "http://localhost:4600";
 
 const SERVICES: [string, number][] = [
-  ["web", 3000], ["gateway", 4000], ["tbc-sim", 4100], ["solana-adapter", 4300], ["agent", 4500],
+  ["web", 3000], ["gateway", 4000], ["tbc-sim", 4100], ["tbc-adapter", 4150], ["solana-adapter", 4300], ["agent", 4500],
   ["approver-bot", 4600], ["kutaisi-pharmacy", 5001], ["kutaisi-grocery", 5002], ["kutaisi-market", 5003],
 ];
 
@@ -44,11 +46,13 @@ const saveState = (patch: State) => writeFileSync(STATE_FILE, JSON.stringify({ .
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(root, "packages", "shared", "fixtures", name), "utf8"));
 
 async function call(method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const token = process.env.APPROVER_TOKEN?.trim();
+  const decides = /\/(approvals\/[^/]+\/decide|dev\/press)$/.test(new URL(url).pathname);
   let res: Response;
   try {
     res = await fetch(url, {
       method,
-      ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json", ...(token && decides ? { "x-approver-token": token } : {}) } }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
@@ -129,7 +133,8 @@ async function health() {
     SERVICES.map(async ([name, port]) => {
       const url = name === "web" ? `http://localhost:${port}` : `http://localhost:${port}/health`;
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
+        // Next.js compiles the page on its first request, which takes far longer than a service /health.
+        const res = await fetch(url, { signal: AbortSignal.timeout(name === "web" ? 30_000 : 1500) });
         const body = name === "web" ? {} : ((await res.json().catch(() => ({}))) as { mode?: string });
         return `✓ ${name.padEnd(17)} :${port}${body.mode ? `  (${body.mode})` : ""}`;
       } catch {

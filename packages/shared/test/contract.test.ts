@@ -79,7 +79,7 @@ test("money converts without floats", () => {
   assert.equal(gelToTetri("0.1"), 10);
   assert.equal(gelToTetri(" 12.05 "), 1205);
   for (const bad of ["", "-1", "1.234", "1,50", "abc", "1e3", ".5"]) {
-    assert.throws(() => gelToTetri(bad), undefined, bad);
+    assert.throws(() => gelToTetri(bad), Error, bad);
   }
   assert.equal(tetriToGel(1205), "12.05");
   assert.equal(tetriToGel(5), "0.05");
