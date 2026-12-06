@@ -14,7 +14,13 @@ export type PressResult = { status: number; body: unknown };
 
 const refuse = (status: number, code: string, message: string): PressResult => ({ status, body: { error: { code, message } } });
 
-export async function pressForDemo(press: z.infer<typeof PressBody>, urls: StatusUrls = statusUrls(), doFetch: typeof fetch = fetch): Promise<PressResult> {
+export async function pressForDemo(
+  press: z.infer<typeof PressBody>,
+  urls: StatusUrls = statusUrls(),
+  doFetch: typeof fetch = fetch,
+  /** The mock button asks for it when set. Server environment only: it is never sent to the browser. */
+  approverToken: string | undefined = process.env.APPROVER_TOKEN?.trim() || undefined,
+): Promise<PressResult> {
   const call = async (url: string, init?: RequestInit) => {
     const res = await doFetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000), ...init });
     return { ok: res.ok, status: res.status, json: (await res.json().catch(() => undefined)) as unknown };
@@ -30,7 +36,8 @@ export async function pressForDemo(press: z.infer<typeof PressBody>, urls: Statu
     if (!mandate.success || !isDemoNote(mandate.data.signed.mandate.note)) {
       return refuse(403, "NOT_A_DEMO_MANDATE", "only approvals of Demo Mode mandates can be pressed here");
     }
-    const pressed = await call(`${urls.approver}/dev/press`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(press) });
+    const headers = { "content-type": "application/json", ...(approverToken ? { "x-approver-token": approverToken } : {}) };
+    const pressed = await call(`${urls.approver}/dev/press`, { method: "POST", headers, body: JSON.stringify(press) });
     if (!pressed.ok) return refuse(502, "PRESS_FAILED", `approver-bot answered ${pressed.status}`);
     return { status: 200, body: pressed.json };
   } catch {

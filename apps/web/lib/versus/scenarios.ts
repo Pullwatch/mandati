@@ -99,6 +99,9 @@ async function chainAttempt(lab: Lab, a: Attempt): Promise<ChainOutcome> {
     if (res.status === 422 && code === "VAULT_REJECTED" && program.includes(a.expected)) {
       return { status: "refused", by: "program", code: program, title: title("სმარტ-კონტრაქტმა უარყო", "Rejected on chain by the vault program"), facts: [answer, "refused in simulation or on send: nothing was paid", state], before, after };
     }
+    if (a.revokeFirst && res.status === 409 && code === "MANDATE_REVOKED") {
+      return { status: "refused", by: "adapter", code, title: title("ადაპტერმა ხელი არ მოაწერა", "The adapter refused to sign, before the chain"), facts: [answer, "the adapter asked the Gateway and saw the mandate is revoked; the vault program was not reached", state], before, after };
+    }
     if (res.status === 422 && code === "SIGN_REFUSED") {
       const reason = String(res.body?.error?.details?.reason ?? "unknown");
       return { status: "refused", by: "adapter", code: reason, title: title("ადაპტერმა ხელი არ მოაწერა", "The adapter refused to sign, before the chain"), facts: [answer, "this is the adapter's own check, not the vault program", state], before, after };

@@ -5,7 +5,7 @@ import { SignedMandate, mandateHash } from "@mandati/shared";
 import type { Approval, Order } from "@mandati/shared";
 import { createApp, GatewayUnreachable, type GatewayClient } from "../src/app.ts";
 import type { Config, Merchant } from "../src/config.ts";
-import { associatedTokenAddress, pubkey, TOKEN_PROGRAM, type Rpc } from "../src/solana.ts";
+import { associatedTokenAddress, pubkey, SYSTEM_PROGRAM, TOKEN_PROGRAM, TxError, type Rpc } from "../src/solana.ts";
 import { decodeVault, receiptAddress, vaultAddress } from "../src/vault.ts";
 import { fakeChain, randomKeypair, spyKeypair, tokenData, vaultData } from "./helpers.ts";
 
@@ -35,16 +35,26 @@ function setup() {
   // ---- fake gateway ----
   const orders = new Map<string, Order>();
   const approvals = new Map<string, Approval>();
-  let gatewayDown = false;
+  /** What the fake Gateway says; tests change it. */
+  const gw = { down: false, known: true, status: "active" as "active" | "revoked" | "expired", revocation: "not_revoked" as "not_revoked" | "pending" | "confirmed" };
+  const reach = () => {
+    if (gw.down) throw new GatewayUnreachable("down");
+  };
   const gateway: GatewayClient = {
     async getMandate(id) {
-      if (gatewayDown) throw new GatewayUnreachable("down");
-      return id === MND ? { signed } : null;
+      reach();
+      return id === MND && gw.known ? { signed, status: gw.status } : null;
+    },
+    async getRevocation(id) {
+      reach();
+      return id === MND && gw.known ? { status: gw.revocation } : null;
     },
     async getOrder(id) {
+      reach();
       return orders.get(id) ?? null;
     },
     async getApproval(id) {
+      reach();
       return approvals.get(id) ?? null;
     },
   };
@@ -69,7 +79,7 @@ function setup() {
     }
   };
   const vaultBody = { mandateId: MND, mandateHash: HASH, budgetTetri: 25000, expiresAt: signed.mandate.expiresAt, allowedMerchants: [] };
-  return { config, chain, call, sent, accounts, agent, approver, order, orders, approvals, vaultBody, logs, setGatewayDown: (v: boolean) => (gatewayDown = v) };
+  return { config, chain, call, sent, accounts, agent, approver, order, orders, approvals, vaultBody, logs, setGatewayDown: (v: boolean) => (gw.down = v), gw };
 }
 
 test("unconfigured: health says what is missing, everything else 503", async () => {
@@ -229,13 +239,66 @@ test("payments: a vault that differs from the signed mandate (created by someone
   assert.deepEqual([t.agent.signed, t.sent.length], [0, 1]);
 });
 
-test("payments with the Gateway gone: the mandate is cached, no co-signature, the program's limits still apply", async () => {
+test("Gateway gone: fails closed, even with the mandate cached; nothing is signed or sent", async () => {
   const t = setup();
   await t.call("POST", "/vaults", t.vaultBody);
   t.setGatewayDown(true);
-  const big = await t.call("POST", "/payments", { ...grocery, amountTetri: 9000 });
-  assert.equal(big.body.error.details.programError, "ApprovalRequired");
-  assert.equal(t.approver.signed, 0);
+  for (const [path, body] of [["/payments", grocery], ["/vaults", t.vaultBody]] as const) {
+    const r = await t.call("POST", path, body);
+    assert.deepEqual([r.status, r.body.error.code], [502, "GATEWAY_UNREACHABLE"], path);
+  }
+  assert.deepEqual([t.agent.signed, t.sent.length], [0, 1]);
+});
+
+test("revoked, expired, unknown or unclear mandate: no vault is created and nothing is paid; active works", async () => {
+  const cases = [
+    [{ status: "revoked" }, 409, "MANDATE_REVOKED"],
+    [{ revocation: "pending" }, 409, "MANDATE_REVOKED"],
+    [{ revocation: "confirmed" }, 409, "MANDATE_REVOKED"],
+    [{ status: "expired" }, 409, "MANDATE_EXPIRED"],
+    [{ known: false }, 404, "MANDATE_NOT_FOUND"],
+    [{ status: "paused" }, 502, "GATEWAY_BAD_ANSWER"],
+    [{ revocation: "?" }, 502, "GATEWAY_BAD_ANSWER"],
+  ] as const;
+  for (const [says, status, code] of cases) {
+    const fresh = setup();
+    Object.assign(fresh.gw, says);
+    const created = await fresh.call("POST", "/vaults", fresh.vaultBody);
+    assert.deepEqual([created.status, created.body.error.code], [status, code], JSON.stringify(says));
+    assert.equal(fresh.sent.length, 0);
+
+    const t = setup(); // vault made while active, mandate cached
+    assert.equal((await t.call("POST", "/vaults", t.vaultBody)).status, 201);
+    Object.assign(t.gw, says);
+    const paid = await t.call("POST", "/payments", grocery);
+    assert.deepEqual([paid.status, paid.body.error.code], [status, code], JSON.stringify(says));
+    assert.deepEqual([t.agent.signed, t.sent.length], [0, 1]);
+  }
+  const live = setup();
+  await live.call("POST", "/vaults", live.vaultBody);
+  assert.equal((await live.call("POST", "/payments", grocery)).status, 200);
+});
+
+test("a revoked mandate: an already paid order still replays, and the vault can still be revoked", async () => {
+  const t = setup();
+  await t.call("POST", "/vaults", t.vaultBody);
+  await t.call("POST", "/payments", grocery);
+  Object.assign(t.gw, { status: "revoked", revocation: "pending" });
+  assert.equal((await t.call("POST", "/payments", grocery)).body.replayed, true);
+  assert.equal((await t.call("POST", `/vaults/${MND}/revoke`, {})).status, 200);
+});
+
+test("a revoke that lands while the vault is being created closes the new vault", async () => {
+  const t = setup();
+  const send = t.chain.rpc.sendAndConfirm;
+  t.chain.rpc.sendAndConfirm = async (...args) => {
+    const signature = await send(...args);
+    t.gw.status = "revoked";
+    return signature;
+  };
+  const r = await t.call("POST", "/vaults", t.vaultBody);
+  assert.deepEqual([r.status, r.body.error.code, r.body.error.details.vaultRevoked], [409, "MANDATE_REVOKED", true]);
+  assert.equal((await t.call("GET", `/vaults/${MND}`)).body.revoked, true);
 });
 
 test("GET /vaults returns chain state, remaining allowance, receipts and explorer links", async () => {
@@ -258,4 +321,50 @@ test("GET /vaults returns chain state, remaining allowance, receipts and explore
   };
   const degraded = (await t.call("GET", `/vaults/${MND}`)).body;
   assert.deepEqual([degraded.spentTetri, degraded.receipts, degraded.receiptCount], [4500, null, null]);
+});
+
+test("POST /vaults: an address somebody else took is VAULT_ADDRESS_TAKEN, not 'existing'", async () => {
+  const model = setup();
+  await model.call("POST", "/vaults", model.vaultBody);
+  const address = (t: ReturnType<typeof setup>) => vaultAddress(t.config.programId, Buffer.from(HASH, "hex"));
+  for (const [field, value] of [["owner", randomKeypair().publicKey], ["agent", randomKeypair().publicKey], ["stepUpAbove", 25000]] as const) {
+    const t = setup();
+    await t.call("POST", "/vaults", t.vaultBody);
+    const key = address(t).base58;
+    t.accounts.set(key, { owner: t.config.programId.base58, data: vaultData({ ...decodeVault(t.accounts.get(key)!.data), [field]: value }) });
+    for (const [method, path, body] of [["POST", "/vaults", t.vaultBody], ["GET", `/vaults/${MND}`, undefined]] as const) {
+      const r = await t.call(method, path, body);
+      assert.deepEqual([r.status, r.body.error.code], [409, "VAULT_ADDRESS_TAKEN"], `${method} ${field}`);
+      assert.equal(r.body.error.details.vault, key);
+    }
+    const revoke = await t.call("POST", `/vaults/${MND}/revoke`, {});
+    assert.equal(revoke.status, field === "owner" ? 409 : 200, "our own vault can always be revoked; a stranger's is not touched");
+    assert.equal(t.sent.length, field === "owner" ? 1 : 2);
+  }
+});
+
+test("POST /vaults: a foreign account or a pre-made token account also blocks; stray lamports do not", async () => {
+  const at = (t: ReturnType<typeof setup>) => vaultAddress(t.config.programId, Buffer.from(HASH, "hex"));
+  const foreign = setup();
+  foreign.accounts.set(at(foreign).base58, { owner: randomKeypair().publicKey.base58, data: new Uint8Array(10) });
+  assert.equal((await foreign.call("POST", "/vaults", foreign.vaultBody)).body.error.code, "VAULT_ADDRESS_TAKEN");
+
+  const token = setup();
+  token.accounts.set(associatedTokenAddress(at(token), token.config.mint).base58, { owner: TOKEN_PROGRAM.base58, data: tokenData(token.config.mint, at(token), 0n) });
+  assert.equal((await token.call("POST", "/vaults", token.vaultBody)).body.error.code, "VAULT_ADDRESS_TAKEN");
+  assert.deepEqual([foreign.sent.length, token.sent.length], [0, 0]);
+
+  const dust = setup();
+  dust.accounts.set(at(dust).base58, { owner: SYSTEM_PROGRAM.base58, data: new Uint8Array(0) });
+  assert.equal((await dust.call("POST", "/vaults", dust.vaultBody)).status, 201);
+});
+
+test("POST /vaults: an address taken while our transaction is in flight is reported as taken", async () => {
+  const t = setup();
+  const key = vaultAddress(t.config.programId, Buffer.from(HASH, "hex")).base58;
+  t.chain.rpc.sendAndConfirm = async () => {
+    t.accounts.set(key, { owner: randomKeypair().publicKey.base58, data: new Uint8Array(1) });
+    throw new TxError({ InstructionError: [0, { Custom: 0 }] }, ["already in use"]);
+  };
+  assert.equal((await t.call("POST", "/vaults", t.vaultBody)).body.error.code, "VAULT_ADDRESS_TAKEN");
 });

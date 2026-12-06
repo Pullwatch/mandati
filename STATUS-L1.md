@@ -80,6 +80,27 @@ k1-tbc-compat is on main now (PR #11), so this is built on the sim's real routes
 - K2 README is now stale: AGENT_KEYPAIR_PATH / "pnpm dev crashes without .env" advice, "services listen on all network interfaces", "revoking does not release holds", "simulate-before-sign is not implemented"; add pnpm preflight / demo:smoke / demo:rehearse / verify.
 - Luka: package.json, pnpm-lock.yaml (packageManager), docs/API.md, docs/DECISIONS.md (H18), a packages/shared test changed. Run `pnpm verify --require-devnet` with the keys. Pulling this deletes the tracked apps/web/next-env.d.ts (next dev recreates it).
 
+## Audit fixes (branch audit-fixes, 2026-12-06, koiafk's session, authorised across Gateway / adapter / web proxy)
+
+### CP1 cumulative approval (R-CUMULATIVE)
+- Done: orders of a mandate in authorized / held / captured (approved ones included, once each) created in the last 24h (STEP_UP_WINDOW_HOURS) count; if that plus the new amount is above stepUpAboveTetri the decision is STEP_UP CUMULATIVE_STEP_UP_THRESHOLD (new ReasonCode in packages/shared; web texts, explain, approver-bot message updated; redteam needs no change). A single amount above the threshold keeps ABOVE_STEP_UP_THRESHOLD.
+- Behaviour change: after the total passes the threshold, every further payment in the window asks, also after an approval. Pending, blocked, denied, failed, released, refunded do not count.
+- Tests: gateway/test/cumulative.test.ts (8); the concurrency test now expects 1 ALLOW + 2 STEP_UP.
+- Not covered: direct calls to the rails bypass the Gateway rule (see services/solana-adapter/AUDIT.md).
+
+### CP2 / CP3 (details in STATUS-L2)
+- Adapter asks the Gateway before vault creation and payment, fails closed. Taken vault address: new ReasonCode VAULT_ADDRESS_TAKEN, rule R-VAULT, audit rail.failed, railErrors on POST /mandates, revocation confirms it as no_vault. If the adapter was unreachable at registration the flag is not set; the adapter then still refuses to pay (VAULT_STATE_MISMATCH). The web signing screen does not show railErrors yet (K2); receipts and reason texts do show the BLOCK.
+
+### CP4 demo button with APPROVER_TOKEN
+- apps/web /api/demo/press now sends x-approver-token from the server's environment (web.mjs loads the root .env). Fixes PRESS_FAILED 401. Test with the real Gateway and mock bot: without the token still refused, with it approved, token not in the answer. Note: whoever can reach :3000 can press for Demo Mode mandates (same restrictions as before: mock bot, signed demo marker).
+
+### CP5 docs and final run
+- services/solana-adapter/AUDIT.md: status table for the three devnet findings and the program follow-up. README not edited (text given to koiafk).
+- Windows, no devnet keys: pnpm test 262 pass, 0 fail, 1 skipped; typecheck 10 projects; pnpm demo:smoke 12 PASS, 0 FAIL, 5 NOT RUN (devnet x4, APPROVER_TOKEN unset).
+- NOT verified: anything on devnet, redteam, demo:rehearse, the web app in a browser, real Telegram.
+- Stale after merging main (PR #16, #17): scripts/solana/devnet-flow.ts expects the old behaviour (Revoked from the program after revoke, existing:true for a squatted vault, split payments ALLOW); README and docs/SECURITY.md list splitting / revoked vault as unfixed.
+- .env.example (a person must edit it): add optional STEP_UP_WINDOW_HOURS (default 24).
+
 ## Next
 - H10 with K2: agent pays through POST /payments/authorize only; shapes unchanged.
 - Open question (product): revoking a mandate does not release TBC holds already placed (pharmacy hold stayed "held"). tbc-sim has POST /holds/:id/release; decide whether revoke should release un-captured holds.

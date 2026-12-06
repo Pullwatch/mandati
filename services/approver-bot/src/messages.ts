@@ -4,6 +4,7 @@ import type { Approval, ReasonCode } from "@mandati/shared";
 
 const REASON_KA: Partial<Record<ReasonCode, string>> = {
   ABOVE_STEP_UP_THRESHOLD: "თანხა აღემატება დასტურის ზღვარს",
+  CUMULATIVE_STEP_UP_THRESHOLD: "ბოლო გადახდების ჯამი აღემატება დასტურის ზღვარს",
   PRICE_CHANGED: "ფასი შეიცვალა ან ვერ გადამოწმდა",
 };
 

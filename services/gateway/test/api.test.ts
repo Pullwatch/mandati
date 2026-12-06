@@ -167,7 +167,8 @@ test("concurrent requests cannot overspend", async () => {
   );
   const results = await Promise.all(carts.map((c) => h.authorize(c)));
   const allowed = results.filter((r) => r.body.decision === "ALLOW").length;
-  assert.equal(allowed, 3, "3 x 79 GEL fit in 250, the 4th does not");
+  const asked = results.filter((r) => r.body.decision === "STEP_UP").length;
+  assert.deepEqual([allowed, asked], [1, 2], "3 x 79 GEL fit in 250, the 4th does not; after the first, the running total needs approval");
   assert.deepEqual((await h.req("GET", `/audit/verify?mandateId=${MND}`)).body, { ok: true });
 });
 

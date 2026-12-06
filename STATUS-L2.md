@@ -33,6 +33,11 @@ UNVERIFIED (tested only against a mock chain; needs Luka with devnet keys)
 - `pnpm redteam` 8/8 and the Gateway-off bypass refusals (MerchantNotAllowed, ApprovalRequired, BudgetExceeded) against the running stack.
 - That the deployed binary matches the source audited; the IDL test; TypeScript typecheck (tsc is not installed here).
 
+## Audit fixes (branch audit-fixes, 2026-12-06, program and deployment untouched)
+- CP2 live-mandate check: POST /vaults and POST /payments ask the Gateway first (status + revocation) and fail closed (MANDATE_REVOKED, MANDATE_EXPIRED, MANDATE_NOT_FOUND, GATEWAY_UNREACHABLE, GATEWAY_BAD_ANSWER). A revoke landing during vault creation closes the new vault. Behaviour change: payments no longer go through with the Gateway down; a direct call after revoke is now refused by the adapter (409), not by the program (Revoked). Web "after revoke" versus card updated. NOT verified on devnet.
+
+- CP3 vault squatting: POST /vaults and GET /vaults answer 409 VAULT_ADDRESS_TAKEN for an account that is not the mandate's vault (also a token account made without a vault); a stranger's vault is never revoked. The Gateway records rail.failed in the audit chain, returns railErrors at registration and blocks solana payments (R-VAULT). NOT fixed: the real owner cannot use that address; follow-up for Luka (program change): seed the vault PDA with the owner key, ["vault", owner, mandate_hash]. The token-account variant is from reading lib.rs, not tried on a chain.
+
 ## Next
 - Luka: run the UNVERIFIED list; decide on per-payment max (adapter check is small; on-chain needs a program change).
 - Gateway (L1): POST /mandates/:id/revoke should also call solana-adapter POST /vaults/:id/revoke (today only the adapter endpoint revokes on-chain).

@@ -103,6 +103,36 @@ test("the mock button works only for Demo Mode mandates and only while the bot i
   assert.equal(bad.status, 400);
 });
 
+test("with APPROVER_TOKEN the demo button sends it from the server and never hands it out", async () => {
+  const TOKEN = "test-approver-token-123456";
+  const previous = process.env.APPROVER_TOKEN;
+  try {
+    await withStack({ bot: true, approverToken: TOKEN }, async () => {
+      const client = browser();
+      const d = (await signStep(client)).mandate!;
+      const asked = await stepUpStep(client, d, OPTS);
+      const body = { approvalId: asked.waiting!.approvalId, approve: true };
+      const request = () => new Request("http://localhost/api/demo/press", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+      delete process.env.APPROVER_TOKEN;
+      const without = await press(request());
+      assert.equal(without.status, 502);
+      assert.match(await without.text(), /PRESS_FAILED.*401/);
+      assert.equal((await client.getApproval(body.approvalId)).status, "pending");
+
+      process.env.APPROVER_TOKEN = TOKEN;
+      const withIt = await press(request());
+      const text = await withIt.text();
+      assert.equal(withIt.status, 200, text);
+      assert.ok(!text.includes(TOKEN) && ![...withIt.headers.values()].some((v) => v.includes(TOKEN)));
+      assert.equal(badgeOf(await afterApproval(client, asked)), "pass");
+    });
+  } finally {
+    if (previous === undefined) delete process.env.APPROVER_TOKEN;
+    else process.env.APPROVER_TOKEN = previous;
+  }
+});
+
 test("the banner reports exactly what each service says about itself", async () => {
   await withStack({ bot: true, solana: unconfigured }, async () => {
     const states = Object.fromEntries((await readStack(statusUrls({}))).parts.map((p) => [p.id, p.state]));

@@ -19,7 +19,7 @@ test("every BLOCK and STEP_UP reason code has a title, a cause and a next step i
       assert.ok(x.en.length > 8 && !GEORGIAN.test(x.en), `${code}: ${x.en}`);
     }
   }
-  assert.deepEqual(Object.entries(REASON_INFO).filter(([, r]) => r.kind === "ask").map(([c]) => c), ["PRICE_CHANGED", "ABOVE_STEP_UP_THRESHOLD"]);
+  assert.deepEqual(Object.entries(REASON_INFO).filter(([, r]) => r.kind === "ask").map(([c]) => c), ["PRICE_CHANGED", "ABOVE_STEP_UP_THRESHOLD", "CUMULATIVE_STEP_UP_THRESHOLD"]);
 });
 
 test("every wallet string keeps both languages", () => {

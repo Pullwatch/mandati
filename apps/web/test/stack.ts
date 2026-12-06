@@ -4,7 +4,7 @@ const load = (file: string): Promise<any> => import(new URL(`../../../services/$
 
 export type Handler = (req: Request) => Response | Promise<Response>;
 export type Tamper = (url: URL, req: Request, real: Handler) => Response | Promise<Response> | undefined;
-type StackOptions = { down?: number[]; solana?: Handler; tamper?: Tamper; /** The real approver bot in mock mode instead of a stub. */ bot?: boolean };
+type StackOptions = { down?: number[]; solana?: Handler; tamper?: Tamper; /** The real approver bot in mock mode instead of a stub. */ bot?: boolean; /** APPROVER_TOKEN of the Gateway and the bot. */ approverToken?: string };
 
 export const FAST = { pollMs: 20, runTimeoutMs: 5000, expiryMs: 1500, vaultTimeoutMs: 100 };
 
@@ -31,14 +31,15 @@ export async function withStack(options: StackOptions, body: (globalCalls: strin
   );
   const mount = (port: number, app: { fetch: Handler }) => ports.set(port, (r) => app.fetch(r));
 
-  mount(4000, gw.createApp({ store: store.openStore(":memory:"), outbound: rails.httpOutbound() }));
+  mount(4000, gw.createApp({ store: store.openStore(":memory:"), outbound: rails.httpOutbound(), ...(options.approverToken ? { approverToken: options.approverToken } : {}) }));
   mount(4100, tbc.createApp({ bank: bank.openBank(":memory:"), relay: relayMod.createRelay({ gatewayUrl: "http://localhost:4000", fetch: internal, retryDelaysMs: [] }) }));
   for (const s of catalog.SHOPS) mount(s.port, shop.createShop(catalog.loadCatalog(s.file)));
   mount(4500, agent.createApp({ gateway: client.gatewayClient("http://localhost:4000", internal), shops: shops.SHOPS, fetchFn: internal, pollMs: 20, approvalTimeoutMs: 4000 }));
   mount(4600, { fetch: () => Response.json({ delivered: true }, { status: 202 }) });
   if (options.bot) {
     const [botApp, bot] = await Promise.all(["approver-bot/src/app.ts", "approver-bot/src/bot.ts"].map(load));
-    mount(4600, botApp.createApp(bot.createBot({ telegram: null, chatId: "", gatewayUrl: "http://localhost:4000", fetch: internal, log: () => {} })));
+    const token = options.approverToken ? { approverToken: options.approverToken } : {};
+    mount(4600, botApp.createApp(bot.createBot({ telegram: null, chatId: "", gatewayUrl: "http://localhost:4000", fetch: internal, log: () => {}, ...token }), token));
   }
   if (options.solana) ports.set(4300, options.solana);
   for (const port of options.down ?? []) ports.delete(port);

@@ -6,8 +6,9 @@ import type { RevocationRails } from "./revocation.ts";
 export type RailResult = { ok: true; status: "held" | "captured"; railRef: string } | { ok: false; detail: string };
 
 export interface Outbound extends RevocationRails {
-  /** Lock #1 / #2 setup when a mandate is registered. Best effort: failures are logged, not fatal. */
-  registerCaps(args: { mandateId: string; mandateHash: string; budgetTetri: number; expiresAt: string; rails: string[]; allowedMerchants?: string[] }): Promise<void>;
+  /** Lock #1 / #2 setup when a mandate is registered. Best effort: failures are logged, not fatal.
+   * The one answer that is reported back: somebody else holds the mandate's vault address. */
+  registerCaps(args: { mandateId: string; mandateHash: string; budgetTetri: number; expiresAt: string; rails: string[]; allowedMerchants?: string[] }): Promise<void | { vaultAddressTaken?: { vault: string | null } }>;
   /** TBC: place a hold. Solana: pay through the vault. */
   pay(order: Order): Promise<RailResult>;
   notifyApprover(approval: Approval): Promise<void>;
@@ -57,13 +58,17 @@ export function httpOutbound(urls: OutboundUrls = DEFAULT_URLS): Outbound {
         );
       }
       if (a.rails.includes("solana")) {
-        await post(`${urls.solana}/vaults`, {
+        const made = await post(`${urls.solana}/vaults`, {
           mandateId: a.mandateId,
           mandateHash: a.mandateHash,
           budgetTetri: a.budgetTetri,
           expiresAt: a.expiresAt,
           allowedMerchants: a.allowedMerchants ?? [],
         }).catch((e) => console.warn(`[gateway] solana /vaults failed for ${a.mandateId}: ${errText(e)}`));
+        if (made && made.status === 409 && errCode(made.json) === "VAULT_ADDRESS_TAKEN") {
+          const vault = (made.json.error as { details?: { vault?: unknown } }).details?.vault;
+          return { vaultAddressTaken: { vault: typeof vault === "string" ? vault : null } };
+        }
       }
     },
 
@@ -84,6 +89,8 @@ export function httpOutbound(urls: OutboundUrls = DEFAULT_URLS): Outbound {
       const { status, json } = await post(`${urls.solana}/vaults/${encodeURIComponent(mandateId)}/revoke`, {});
       if (status === 200) return { state: "revoked", signature: typeof json.signature === "string" ? json.signature : null };
       if (status === 404 && errCode(json) === "VAULT_NOT_FOUND") return { state: "no_vault" };
+      // A stranger holds the address: there is no vault of ours, and there never can be.
+      if (status === 409 && errCode(json) === "VAULT_ADDRESS_TAKEN") return { state: "no_vault", permanent: true };
       throw new Error(`solana revoke answered ${status} ${errCode(json)}`);
     },
 

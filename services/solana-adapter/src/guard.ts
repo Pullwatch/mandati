@@ -227,9 +227,18 @@ function vaultState(info: AccountInfo | null | undefined, e: ExpectedPay): Vault
   };
   if (!info || info.owner !== e.programId.base58) return fail("vault account is missing or not owned by mandate_vault");
   const v = decodeVault(info.data);
+  const wrong = vaultDifferences(v, e);
+  if (wrong.length) fail(`vault differs from the signed mandate / local keys: ${wrong.join(", ")}`);
+  return v;
+}
+
+export type VaultExpectation = Pick<ExpectedPay, "mint" | "agent" | "vaultApprover" | "vault">;
+
+/** Names of the fields in which an on-chain vault is not the one the signed mandate and local keys describe. */
+export function vaultDifferences(v: VaultState, e: VaultExpectation): string[] {
   // The vault PDA is seeded by the mandate hash only, so whoever creates it first picks these fields.
   const want = e.vault;
-  const wrong = [
+  return [
     v.owner.base58 !== want.owner.base58 && "owner",
     v.agent.base58 !== e.agent.base58 && "agent",
     v.approver.base58 !== e.vaultApprover.base58 && "approver",
@@ -239,9 +248,7 @@ function vaultState(info: AccountInfo | null | undefined, e: ExpectedPay): Vault
     v.stepUpAbove !== want.stepUpAbove && "approval threshold",
     v.expiresAt !== want.expiresAt && "expiry",
     v.merchants.some((m) => !want.merchants.some((w) => samePubkey(w, m))) && "merchant list",
-  ].filter(Boolean);
-  if (wrong.length) fail(`vault differs from the signed mandate / local keys: ${wrong.join(", ")}`);
-  return v;
+  ].filter((x): x is string => !!x);
 }
 
 /** Steps 2 and 3: read current state, simulate the unsigned bytes, compare what would change. */
