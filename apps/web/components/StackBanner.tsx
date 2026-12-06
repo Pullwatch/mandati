@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { HOSTED_DEMO } from "../lib/hostedRoutes.ts";
 import { PART_NAME, STATE_NAME, STATUS_TEXT, StackStatus } from "../lib/status.ts";
 import { t } from "../lib/text.ts";
 import { usePoll } from "./hooks.ts";
@@ -19,7 +20,8 @@ const SHELL_PATHS = new Set(["/", "/shop", "/orders", "/proof", "/attack-lab", "
  */
 export function StackBanner({ placement = "page" }: { placement?: "page" | "bar" }) {
   const path = usePathname();
-  const hidden = placement === "page" && SHELL_PATHS.has(path);
+  // Hosted demo: there are no services to report on (the phone screens label their own data).
+  const hidden = HOSTED_DEMO || (placement === "page" && SHELL_PATHS.has(path));
   const status = usePoll(hidden ? null : "stack-status", load, 10_000);
 
   useEffect(() => {

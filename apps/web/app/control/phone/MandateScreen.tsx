@@ -1,6 +1,7 @@
 "use client";
 // Mandate detail (opened from the wallet card): GET /mandates/:id.
 import { formatGel } from "@mandati/shared";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import type { Load, WalletModel } from "./live.ts";
 import { RAIL_CHIP } from "./live.ts";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "./states.tsx";
@@ -53,7 +54,7 @@ function MandateDetails({ w }: { w: WalletModel }) {
   ];
   return (
     <>
-      <p className="ph-live-note"><span className="ph-src ph-src-live">Live</span> from the Gateway</p>
+      <p className="ph-live-note">{HOSTED_DEMO ? <><span className="ph-src ph-src-demo">Demo data</span> recorded, not from a Gateway</> : <><span className="ph-src ph-src-live">Live</span> from the Gateway</>}</p>
       <dl className="ph-dl">
         {rows.map(([k, v]) => (
           <div key={k} className="ph-dl-row">

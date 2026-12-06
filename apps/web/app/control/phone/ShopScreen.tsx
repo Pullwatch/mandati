@@ -4,6 +4,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { formatGel } from "@mandati/shared";
+import { HOSTED_TEXT } from "../../../lib/hostedDemo.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import { GlyphIcon } from "./icons.tsx";
 import { DECISION_LABEL, MAX_REQUEST, MODE_LABEL } from "./shop.ts";
 import type { ShopCart, ShopRun, StartResult, StepMode } from "./shop.ts";
@@ -58,6 +60,7 @@ export function ShopScreen({
       ) : (
         <>
           <p className="ph-intro ph-title-pad">Say what you need. The agent plans a basket in the demo shops (MOCK); every payment still goes through the Gateway.</p>
+          {HOSTED_DEMO ? <p className="ph-live-note ph-title-pad"><span className="ph-src ph-src-demo">{HOSTED_TEXT.badge.en}</span> A recorded run: no model, shop or bank is called.</p> : null}
           <form className="ph-shop-form" onSubmit={submit}>
             <label className="ph-field-label" htmlFor="ph-shop-request">What should the agent buy?</label>
             <textarea
@@ -173,7 +176,7 @@ function CartCard({ cart }: { cart: ShopCart }) {
         {d ? <span className={`ph-state-chip ph-tone-${d.tone}`}>{d.label}</span> : null}
         <span className={`ph-state-chip ph-tone-${cart.waitingTelegram ? "wait" : cart.tone}`}>{cart.statusLabel}</span>
       </span>
-      {cart.waitingTelegram ? <p className="ph-shop-wait">Open Telegram and approve or deny. This card updates by itself.</p> : null}
+      {cart.waitingTelegram ? <p className="ph-shop-wait">{HOSTED_DEMO ? "Open the Approvals tab and approve or deny (demo). This card updates by itself." : "Open Telegram and approve or deny. This card updates by itself."}</p> : null}
     </li>
   );
 }

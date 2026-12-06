@@ -4,6 +4,7 @@ import { formatGel } from "@mandati/shared";
 import { DEMO, STATUS_LABELS, maskedAccount, remainingTetri } from "./demoData.ts";
 import type { Load, WalletModel } from "./live.ts";
 import { maskId } from "./live.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 
 export type WalletState = { kind: "demo"; note: string } | { kind: "live"; load: Load<WalletModel> };
 
@@ -31,7 +32,7 @@ function liveShown(w: WalletModel): Shown {
     budget: w.budgetTetri,
     account: `Mandate ${maskId(w.mandateId)}`,
     stepUp: w.stepUpTetri,
-    source: "Live",
+    source: HOSTED_DEMO ? "Demo data" : "Live",
   };
 }
 

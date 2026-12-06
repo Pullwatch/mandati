@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Hex64, MerchantId, Tetri, formatGel, mandateHash } from "@mandati/shared";
 import type { Order } from "@mandati/shared";
 import { ApiError } from "@mandati/shared";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import { ServiceError } from "../../../lib/api.ts";
 import type { Client } from "../../../lib/api.ts";
 import { Vault } from "../../../lib/contracts.ts";
@@ -148,7 +149,7 @@ export async function loadVault(client: Client, mandateId: string, opts: { fetch
       missing: null,
       vault: {
         address: v.vault,
-        addressUrl: explorerAddress(v.vault),
+        addressUrl: HOSTED_DEMO ? null : explorerAddress(v.vault), // the hosted demo vault is not an on-chain account
         budget: formatGel(v.budgetTetri),
         spent: formatGel(v.spentTetri),
         left: formatGel(Math.max(0, v.budgetTetri - v.spentTetri)),

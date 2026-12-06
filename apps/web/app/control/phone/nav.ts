@@ -1,6 +1,7 @@
 // Navigation model for the phone: four tabs, and at most one feature screen opened on top of a tab.
 import { FEATURE_NAMES, isFeatureId } from "./features.ts";
 import type { FeatureId } from "./features.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 
 export type TabId = "home" | "payments" | "approvals" | "more";
 export type View = { tab: TabId; feature: FeatureId | null };
@@ -14,7 +15,12 @@ export const TABS: readonly { id: TabId; label: string; root: FeatureId | null }
 ];
 
 export const HOME_ITEMS: readonly FeatureId[] = ["mandate", "shop"];
-export const MORE_ITEMS: readonly FeatureId[] = ["vault", "audit", "demoPanel", "attackLab", "revoke"];
+const ALL_MORE: readonly FeatureId[] = ["vault", "audit", "demoPanel", "attackLab", "revoke"];
+/** The demo panel checks live services: hidden in the hosted demo. */
+export function moreItems(hosted: boolean): readonly FeatureId[] {
+  return hosted ? ALL_MORE.filter((f) => f !== "demoPanel") : ALL_MORE;
+}
+export const MORE_ITEMS: readonly FeatureId[] = moreItems(HOSTED_DEMO);
 
 export const HOME: View = { tab: "home", feature: null };
 

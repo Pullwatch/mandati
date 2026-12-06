@@ -2,6 +2,8 @@
 // Approvals tab: live list (polled), decided in Telegram. Cards can be swiped away (hidden on this phone only).
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { HOSTED_TEXT, decideDemoApproval } from "../../../lib/hostedDemo.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import type { ApprovalItem } from "./approvals.ts";
 import { newlyDecided } from "./approvals.ts";
 import { GlyphIcon } from "./icons.tsx";
@@ -80,7 +82,8 @@ export function ApprovalsScreen({ polled, onRefresh }: { polled: Polled<Approval
           </button>
         ) : null}
       </header>
-      <p className="ph-apr-how">Approve or deny in the Telegram message. This screen updates by itself.</p>
+      <p className="ph-apr-how">{HOSTED_DEMO ? HOSTED_TEXT.approvalsHow.en : "Approve or deny in the Telegram message. This screen updates by itself."}</p>
+      {HOSTED_DEMO ? <p className="ph-live-note"><span className="ph-src ph-src-demo">{HOSTED_TEXT.badge.en}</span> {HOSTED_TEXT.approvalsHow.ka}</p> : null}
 
       <div aria-live="polite">
         {banner.length ? (
@@ -103,7 +106,8 @@ export function ApprovalsScreen({ polled, onRefresh }: { polled: Polled<Approval
         polled={polled}
         hidden={hidden}
         asked={asked}
-        onAsk={(id) => {
+        onAsk={(id, approve) => {
+          if (HOSTED_DEMO) decideDemoApproval(id, approve);
           setAsked(id);
           onRefresh();
         }}
@@ -125,7 +129,7 @@ function Body(p: {
   polled: Polled<ApprovalItem[]> | null;
   hidden: string[];
   asked: string | null;
-  onAsk: (id: string) => void;
+  onAsk: (id: string, approve: boolean) => void;
   onHide: (item: ApprovalItem) => void;
   onRetry: () => void;
 }) {
@@ -156,7 +160,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function ApprovalCard({ item, asked, onAsk, onHide }: { item: ApprovalItem; asked: boolean; onAsk: (id: string) => void; onHide: (item: ApprovalItem) => void }) {
+export function ApprovalCard({ item, asked, onAsk, onHide }: { item: ApprovalItem; asked: boolean; onAsk: (id: string, approve: boolean) => void; onHide: (item: ApprovalItem) => void }) {
   const ref = useRef<HTMLLIElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; t: number; axis: "x" | "scroll" | null } | null>(null);
   const moved = useRef(false);
@@ -241,14 +245,14 @@ export function ApprovalCard({ item, asked, onAsk, onHide }: { item: ApprovalIte
         <>
           <p className="ph-apr-when">Requested {time(item.createdAt)} · expires {time(item.expiresAt)}</p>
           <div className="ph-apr-actions">
-            <button type="button" className="ph-apr-btn ph-apr-approve" aria-label={`Approve in Telegram: ${item.merchant} ${item.amount}`} onClick={() => onAsk(item.id)}>
-              Approve in Telegram
+            <button type="button" className="ph-apr-btn ph-apr-approve" aria-label={`${HOSTED_DEMO ? "Approve (demo)" : "Approve in Telegram"}: ${item.merchant} ${item.amount}`} onClick={() => onAsk(item.id, true)}>
+              {HOSTED_DEMO ? HOSTED_TEXT.approveDemo.en : "Approve in Telegram"}
             </button>
-            <button type="button" className="ph-apr-btn ph-apr-deny" aria-label={`Deny in Telegram: ${item.merchant} ${item.amount}`} onClick={() => onAsk(item.id)}>
-              Deny in Telegram
+            <button type="button" className="ph-apr-btn ph-apr-deny" aria-label={`${HOSTED_DEMO ? "Deny (demo)" : "Deny in Telegram"}: ${item.merchant} ${item.amount}`} onClick={() => onAsk(item.id, false)}>
+              {HOSTED_DEMO ? HOSTED_TEXT.denyDemo.en : "Deny in Telegram"}
             </button>
           </div>
-          {asked ? <p className="ph-apr-note" role="status">Use the buttons in the Telegram message. This card updates when you decide.</p> : null}
+          {asked && !HOSTED_DEMO ? <p className="ph-apr-note" role="status">Use the buttons in the Telegram message. This card updates when you decide.</p> : null}
         </>
       ) : (
         <p className={`ph-apr-result ph-apr-result-${item.status}`}>
