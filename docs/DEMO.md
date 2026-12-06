@@ -1,8 +1,10 @@
 # Mandati: judge script
 
-Three minutes in the web app, then a failure walk-through. Amounts and outcomes below are what the same page functions and routes returned against the running stack on 2026-12-06 (commit `9a75c87` where re-run, otherwise `975158a`; no devnet keys on this machine). **UNVERIFIED:** nobody timed a person clicking through this script, and it was not re-clicked in a browser for this revision ([STATUS-K2.md](../STATUS-K2.md) records an earlier browser check of these pages).
+Three minutes in the web app, then a failure walk-through. Amounts and outcomes below are what the same page functions and routes returned against the running stack on 2026-12-06 (commit `9a75c87` where re-run, otherwise `975158a`; no devnet keys on this machine). The web app was redesigned afterwards (PR #21, `main` at `d1b759a`: flat design, new `/shop` cart); this script was **not re-clicked** on the new look, so the button and screen wording below may differ slightly. **UNVERIFIED:** nobody timed a person clicking through this script, and it was not re-clicked in a browser for this revision ([STATUS-K2.md](../STATUS-K2.md) records an earlier browser check of these pages).
 
-Georgian lines are taken from the app's own text. They have not been proofread by a native speaker.
+Georgian lines are taken from the app's own text. They have not been proofread by a native speaker; this includes the new cart strings on `/shop`.
+
+`/shop` (not part of the three minutes) now has a store picker, per-store prices and a cart with quantities, labelled One-time payment, with a running total against the remaining budget and the step-up threshold. The request text stays editable. Recurring payments are not supported in this version. The cart only writes the request text for the existing agent run; the Gateway still decides everything.
 
 ## Before you start
 
@@ -92,7 +94,7 @@ The app is Georgian first. Some buttons carry both languages, for example "გ�
 
 `pnpm demo:rehearse` performs a nine-step, three-minute variant against the running services and prints the presenter's English lines with REAL and MOCK for each step. It includes the price jump (`STEP_UP PRICE_CHANGED`, shop quotes 17.00 ₾ against a cart of 14.00 ₾), which the `/demo` page does not. Its baskets differ from the web page's (groceries 5.70 ₾, pharmacy 87.50 ₾). Devnet steps run only with keys; otherwise it tells the presenter to say that the chain lock is not being shown.
 
-Run at real speed on 2026-12-06 at `975158a`, without keys (not re-run at `9a75c87`): 3:00 of 3:00, 11 checks PASS, the devnet check NOT RUN. If the browser fails on stage, use this.
+Run at real speed on 2026-12-06 at about 09:55 UTC with `node scripts/solana/own-env.ts` (own devnet keys, koiafk TEST mint, not DEVGEL), fresh clone of `main` at `d1b759a`, real Telegram approval pressed by hand: 15 of 15 checks PASS, `ran 3:00 of a 3:00 slot`. Devnet steps: vault creation, a 1.20 ₾ payment captured on devnet, an unlisted shop refused on chain (`MerchantNotAllowed`) with the Gateway skipped, vault revoked on chain with Gateway revocation confirmed. Bank and shops are MOCK. An earlier run at `975158a` without keys: 11 checks PASS, devnet check NOT RUN. If the browser fails on stage, use this.
 
 ## Failure walk-through
 

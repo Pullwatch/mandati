@@ -6,7 +6,7 @@ A spending authorization and control layer for autonomous AI agents. A person ha
 
 Built for the GAIA National AI Hackathon 2026. This is a hackathon prototype. It is not production ready and must not be used with real money. The bank is a local simulator, the shops are invented, and the on-chain token is a devnet test mint that we control (the 2026-12-06 devnet verification below used koiafk's own test mint, not DEVGEL). No TBC payment, sandbox or real, has taken place.
 
-Statements in this file were traced against `main` at commit `9a75c87` on 2026-12-06. Anything we could not check is marked **UNVERIFIED**.
+Statements in this file were traced against `main` at commit `d1b759a` on 2026-12-06. Anything we could not check is marked **UNVERIFIED**.
 
 ## For judges
 
@@ -88,7 +88,7 @@ Budget checks are serialized per mandate and pending approvals reserve budget. A
 - Descriptions stop at the extractor. The only merchant free text that reaches the planner is the product name, cleaned, capped at 80 characters and screened.
 - Flagged offers are never bought. A shop whose text tries to instruct the agent is skipped for the whole run.
 - Screening is a deterministic detector. It is pattern matching and can be evaded. The main defences are that descriptions never reach the planner and that the Gateway and rails apply limits anyway.
-- The default `rules` mode uses no language model. An `api` mode exists in which a model may only add flags (extractor) or pick offers and quantities (planner). **UNVERIFIED:** `api` mode has not been run against a real model.
+- The default `rules` mode uses no language model. An `api` mode exists in which a model may only add flags (extractor) or pick offers and quantities (planner). `api` mode was run by our teammate Luka on his own machine against a real model (details under [Known limitations](#known-limitations)); **we did not reproduce that run and it is not committed**, so it stays **UNVERIFIED** by us.
 
 ### Why Solana
 
@@ -111,7 +111,25 @@ Notes:
 
 - On a fresh clone, `pnpm preflight` **fails** with `.env missing` until `pnpm dev` has run once, or you run `node scripts/dev/ensure-env.mjs`. You do not need to copy `.env.example`.
 - On Windows, clone into a short path. `pnpm preflight` fails above 120 characters.
-- **UNVERIFIED:** Linux and macOS. All runs below were on Windows 11 in a git worktree, not a fresh clone. A fresh-clone run on Windows is recorded in [STATUS-L1.md](STATUS-L1.md).
+- **UNVERIFIED:** Linux and macOS. The runs under "Observed results" were on Windows 11 in a git worktree, not a fresh clone. The final verification above was a fresh clone of `d1b759a` on koiafk's Windows machine; another fresh-clone run on Windows is recorded in [STATUS-L1.md](STATUS-L1.md).
+
+### Final verification of `main` at `d1b759a` (2026-12-06 09:51 UTC)
+
+Fresh clone of `main` at `d1b759a` on koiafk's Windows machine, command `node scripts/solana/own-env.ts pnpm verify --require-devnet`, with koiafk's own keys. The token is the koiafk TEST mint, not DEVGEL. Bank and shops are MOCK. Result: **6 PASS, 0 FAIL, 2 NOT RUN**.
+
+| Check | Result | Detail |
+|---|---|---|
+| typecheck | PASS | 10 projects |
+| all tests | PASS | 267 passed, 0 failed, 1 skipped |
+| smoke test: Solana devnet | PASS | 4 of 4 steps |
+| red team: scenarios 2-8 | PASS | 7 of 7 attacks refused |
+| red team 1: Gateway bypass on devnet | PASS | the vault program refused |
+| smoke test: local story | NOT RUN | 11 of 12 steps passed; the approve step needs a human to press the real Telegram button, because the approver-bot was in real Telegram mode |
+| smoke test: approval needs token | NOT RUN | `APPROVER_TOKEN` is not set |
+
+Five PASS rows are listed. The sixth PASS is the preflight row of the eight-check table; its detail was not part of the report, so it is not quoted here.
+
+**Not reliably green on the public RPC.** Red team scenario 1 failed once earlier the same day with `502` from the rate-limited public devnet RPC and passed on re-runs (see [STATUS-L2.md](STATUS-L2.md)). So `verify --require-devnet` is not reliably green on the public RPC. The counts below under "Observed results" are older runs without keys and are kept as recorded.
 
 ### Observed results (2026-12-06, Windows 11, Node 22.23.5, pnpm 12.26.0, commit `9a75c87`, no devnet keys on this machine)
 
@@ -138,7 +156,7 @@ red team 1: Gateway bypass on devnet  NOT RUN  no devnet keys on this machine
 
 Red team without keys: scenarios 2-8 pass (7 of 7), scenario 1 is NOT RUN (the table above). Run on its own at `975158a`, `pnpm redteam` printed `7/8 passed` with exit code 1, because scenario 1 cannot be proven without keys; not re-run alone at `9a75c87`. With keys: 8/8, see the devnet section.
 
-`pnpm demo:rehearse` at real speed at `975158a`: `ran 3:00 of a 3:00 slot`, 11 checks PASS, the devnet check NOT RUN. Not re-run at `9a75c87`.
+`pnpm demo:rehearse`, run with `node scripts/solana/own-env.ts` on koiafk's Windows machine, fresh clone of `main` at `d1b759a`, about 09:55 UTC on 2026-12-06, own devnet keys (koiafk TEST mint, not DEVGEL), with the real Telegram approval pressed by hand: **15 of 15 checks PASS, `ran 3:00 of a 3:00 slot`**. Its devnet steps: vault creation, a 1.20 lari payment captured on devnet, an unlisted shop refused on chain (`MerchantNotAllowed`) with the Gateway skipped, and the vault revoked on chain with Gateway revocation confirmed. Bank and shops are MOCK. An earlier run at `975158a` without keys: 11 checks PASS, devnet check NOT RUN.
 
 ## Demo
 
@@ -147,7 +165,7 @@ Red team without keys: scenarios 2-8 pass (7 of 7), scenario 1 is NOT RUN (the t
 | Page | What it shows |
 |---|---|
 | `/` | Family onboarding (payer abroad, recipient in Kutaisi, presets) and browser signing |
-| `/shop` | Ask the agent in Georgian, watch carts, flags and decisions |
+| `/shop` | Store picker, per-store prices and a cart with quantities, labelled One-time payment. Shows the running total against the remaining budget and the step-up threshold. The request text stays editable. Then watch carts, flags and decisions. Recurring payments are **not** supported in this version |
 | `/orders` | Receipts and approvals |
 | `/proof` | Chain of evidence for one mandate: signature checked in the browser, hash, decisions, vault, receipts, audit verify. Each item is labelled on-chain verifiable or local |
 | `/versus` | One legitimate purchase and three unauthorized attempts, showing which layer rejected each |
@@ -172,12 +190,12 @@ Every page carries a banner built from each service's `/health`: **REAL**, **MOC
 | Shops, catalogs, prices | **MOCK** | Invented data on localhost |
 | Poisoned descriptions, price jump | **MOCK** | Attack data we wrote; the "jump" is a cart carrying a stale price |
 | Agent | Partial | Real service; default `rules` mode uses no language model |
-| Telegram approval | Partial | Real Bot API code used only with a token. **UNVERIFIED** with a real token; every recorded run used the mock |
+| Telegram approval | Partial | Real Bot API code used only with a token. **UNVERIFIED** with a real token: the recorded runs used the mock, and in the final verification the approver-bot was in real Telegram mode but nobody pressed the real button, so the approve step was NOT RUN |
 | `mandate_vault` program | Real (devnet) | Deployed, with real devnet transactions |
 | `solana-adapter` | Real (devnet) | Needs private keys; without them it reports `unconfigured` and answers 503. Simulate-before-sign, the payment path and revocation were run against real devnet on 2026-12-06 with koiafk's own keys (see [devnet verification](#devnet-verification-of-current-main-2026-12-06)) |
 | DEVGEL and the koiafk test mint | **MOCK** | Devnet test tokens we mint. Neither is a lari stablecoin; neither has value. The 2026-12-06 verification used koiafk's own test mint, not DEVGEL |
 | Nino's wallet | **MOCK** | One demo deployer key plays the vault owner and funds every vault |
-| Web app, Android | Partial | Installable PWA. **UNVERIFIED:** installation on an Android device |
+| Web app, Android | Partial | Installable PWA, flat design (PR #21). The cart on `/shop` only writes the request text for the existing agent run; the Gateway still decides everything. The web app reads the three mock shop catalogs through a read-only GET proxy and still cannot authorize, approve or post a rail event. **UNVERIFIED:** installation on an Android device; the new Georgian cart strings have not been proofread by a native speaker |
 
 ## Sandbox payment story (the bank rail)
 
@@ -471,7 +489,10 @@ Red team on a running stack: scenarios 2-8 pass and scenario 1 is NOT RUN withou
 - With `APPROVER_TOKEN` set, the `/demo` page's mock approve button fails (`PRESS_FAILED`, the bot answers 401). Observed 2026-12-06. Leave the token unset for that page.
 - Agent runs are in memory. The rules planner matches words and misses many phrasings.
 - There is no web control panel.
-- **UNVERIFIED:** a real Telegram bot, `api` mode with a real model, `tbc` mode, Android installation, Linux and macOS, the web pages with a real devnet vault, Georgian text by a native speaker, the Rust and Anchor tests on this machine, that the deployed binary matches the source, DEVGEL on devnet, whether `.env.example` is current (we did not read it; [STATUS-L1.md](STATUS-L1.md) lists edits it still needed).
+- **`api` mode (language model) was reported by teammate Luka, run on his machine; we did not reproduce it and it is not committed.** He set `EXTRACTOR=api` and `PLANNER=api` against an Ollama `gemma3:12b` served from a Kaggle GPU notebook. Reported: 5 of 5 safety checks passed (normal Georgian request, over-threshold request, prompt injection, out-of-mandate category, a wrong LLM URL falls back to rules and is labelled `rules-fallback`); the poisoned shop 6 of 6 flagged and nothing bought; red team 8 of 8; one run takes 13-20 s, the slowest single call 11.4 s, the 30 s timeout was never hit; one of 16 calls was dropped by the tunnel and the fallback handled it.
+- **Planner quality in `api` mode (same report):** the request "buy 200 lari of products from the pharmacy" made the planner ignore the pharmacy scope and also fill a grocery cart (116.80 total, never near 200). The Gateway still returned `STEP_UP CUMULATIVE_STEP_UP_THRESHOLD` on it. Safety held; planner quality is the issue.
+- The cart on `/shop` does not support recurring payments, and its new Georgian strings have not been proofread by a native speaker.
+- **UNVERIFIED:** a real Telegram bot, `api` mode reproduced by us, `tbc` mode, Android installation, Linux and macOS, the web pages with a real devnet vault, Georgian text by a native speaker, the Rust and Anchor tests on this machine, that the deployed binary matches the source, DEVGEL on devnet, whether `.env.example` is current (we did not read it; [STATUS-L1.md](STATUS-L1.md) lists edits it still needed).
 
 ## Future work (not built)
 

@@ -1,6 +1,6 @@
 # Mandati: security model
 
-A hackathon prototype. Do not use it with real money. Traced against `main` at `9a75c87` on 2026-12-06 by reading source; this is not an external audit. The three audit findings were reproduced on devnet at `975158a` with koiafk's own keys and a test mint (not DEVGEL); the fixes were then re-run on devnet (42 records, 39 PASS, 0 FAIL, 3 OBSERVED; test mint, mock bank and shops): see [STATUS-L2.md, section "2026-12-06 post-audit devnet re-run (main 9a75c87 + devnet-flow.ts update)"](STATUS-L2.md). Narrative: [README](../README.md#audit-findings-and-what-we-did). The summary with line numbers is in the [README](../README.md#security-model); the payment-path audit is [services/solana-adapter/AUDIT.md](../services/solana-adapter/AUDIT.md) (its `config.ts` line numbers have since moved to 84-86).
+A hackathon prototype. Do not use it with real money. Traced against `main` at `d1b759a` on 2026-12-06 by reading source (the security sections were read at `9a75c87`; the later change, PR #21, touches the web app only); this is not an external audit. The three audit findings were reproduced on devnet at `975158a` with koiafk's own keys and a test mint (not DEVGEL); the fixes were then re-run on devnet (42 records, 39 PASS, 0 FAIL, 3 OBSERVED; test mint, mock bank and shops): see [STATUS-L2.md, section "2026-12-06 post-audit devnet re-run (main 9a75c87 + devnet-flow.ts update)"](STATUS-L2.md). Narrative: [README](../README.md#audit-findings-and-what-we-did). The summary with line numbers is in the [README](../README.md#security-model); the payment-path audit is [services/solana-adapter/AUDIT.md](../services/solana-adapter/AUDIT.md) (its `config.ts` line numbers have since moved to 84-86).
 
 ## What each compromise gets an attacker
 
@@ -57,6 +57,7 @@ An independent on-chain boundary against our own host would need the owner key i
 | tbc-adapter | binds 127.0.0.1, local host names only except `/callback` and `/health`, JSON content type required |
 | tbc-adapter `/callback` | none; the body is not trusted, the bank is asked for the status |
 | Everything else: Gateway mandates, revoke, rail events, reads; bank; solana-adapter; approver `/notify`; agent; web routes | **none** |
+| Web proxy to the mock shops (`shop-pharmacy`, `shop-grocery`, `shop-market`, added in PR #21) | allow-listed to `GET` of `catalog` only (`apps/web/lib/proxy.ts`); the web app still cannot authorize, approve or post a rail event |
 
 The default bind address, 127.0.0.1, is what limits exposure. Any local process can still call everything. With `APPROVER_TOKEN` set, the web server still approves approvals of its own Attack Lab and compare mandates for anyone who can reach port 3000, because it holds the token.
 
