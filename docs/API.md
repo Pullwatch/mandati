@@ -6,7 +6,7 @@ Example bodies are in `packages/shared/fixtures/*.json` and are checked by `pnpm
 
 ## Conventions
 
-- JSON over HTTP on localhost. Ports: web 3000, gateway 4000, tbc-sim 4100, solana-adapter 4300, agent 4500, approver-bot 4600, shops 5001-5003.
+- JSON over HTTP on localhost. Ports: web 3000, gateway 4000, tbc-sim 4100, tbc-adapter 4150, solana-adapter 4300, agent 4500, approver-bot 4600, shops 5001-5003.
 - Money is integer **tetri** (`...Tetri` fields, 1 GEL = 100). Use `gelToTetri` / `tetriToGel` / `formatGel`; never floats.
 - IDs: `mnd_` mandate, `ord_` order, `cart_` cart, `apr_` approval (`newId("ord")`). Timestamps: ISO 8601 with `Z`.
 - Every request body is parsed with its schema; invalid input returns `400`.
@@ -96,7 +96,62 @@ This is lock #1: the bank enforces a per-mandate cap even if the Gateway is bypa
 | POST | `/refunds` | `{ holdId, amountTetri, reason }` | `{ refundId, status: "refunded" }` |
 | GET | `/holds/:holdId` | | `{ holdId, orderId, mandateId, amountTetri, status }` |
 
-The Gateway calls `/caps` when a mandate is registered and `/holds` on ALLOW. tbc-adapter hides `TBC_MODE=sim|real`. The callback relay sends state changes to Gateway `POST /rail-events`.
+The Gateway calls `/caps` when a mandate is registered and `/holds` on ALLOW. The callback relay sends state changes of these direct holds to Gateway `POST /rail-events`.
+
+Also: `GET /holds?mandateId=` (optional filter) lists holds with `capturedTetri`, `refundedTetri` and `payId` (**simulator only**, used by the reconciler). Every simulator response carries the header `X-Mandati-Mode: mock`; the routes below also carry `sim: { mock: true, notice }` in the body.
+
+### TBC Checkout-shaped routes (simulator, **MOCK**)
+
+Shaped after the public TBC Checkout docs. Money here is **GEL decimals** (max 2 places); inside it is tetri. Mock credentials: `apikey: sim-apikey`, `client_id=sim-client`, `client_secret=sim-secret`.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/v1/tpay/access-token` | form-urlencoded `client_id`, `client_secret`; header `apikey` | `{ access_token, token_type: "Bearer", expires_in: 86400 }` |
+| POST | `/v1/tpay/payments` | `{ amount: { currency: "GEL", total, subTotal?, tax?, shipping? }, preAuth: true, returnurl, callbackUrl?, methods?, extra?, extra2?, merchantPaymentId?, expirationMinutes? }` | `{ payId, status: "Created", amount, links: [{ uri, method, rel: "approval_url" }] }` |
+| GET | `/v1/tpay/payments/:payId` | | `{ payId, status, resultCode?, amount, confirmedAmount, returnedAmount, links }` |
+| POST | `/v1/tpay/payments/:payId/completion` | `{ amount? }` | payment. Partial allowed, remainder released, within 30 days |
+| POST | `/v1/tpay/payments/:payId/cancel` | `{ amount? }` | payment. Uncompleted preAuth: full amount only (`400 PARTIAL_CANCEL_NOT_ALLOWED`). Completed: refunds |
+| POST | `/v1/tpay/payments/:payId/refund` | `{ amount }` | payment. Partial allowed. Simulator alias: the public TBC docs refund through `/cancel` |
+| GET, POST | `/sim/payments/:payId/approve` | `{ cardNumber? }` | **simulator only**: the customer paying on the bank page |
+
+All `/v1/tpay/payments` routes need the `apikey` header and `Authorization: Bearer`.
+
+- Statuses: `Created, Processing, Succeeded, Failed, Expired, WaitingConfirm, CancelPaymentProcessing, PaymentCompletionProcessing, Returned, PartialReturned`. The simulator is synchronous and never emits the three `...Processing` ones.
+- preAuth maps onto a hold: `WaitingConfirm` = held, completion = capture, cancel = release (`Returned`).
+- `extra` must hold the mandateId, otherwise approval is declined (no cap to pay under). `merchantPaymentId` = orderId, `extra2` = merchantId.
+- Callback: `POST callbackUrl { "PaymentId" }` on approve, decline, completion, cancel, refund and expiry (expiry is noticed on the next read). Non-200 is retried after 2s, 60s, 300s, kept in memory. The receiver GETs the payment. The simulator only calls loopback URLs. These holds report by callback, not through `/rail-events`.
+
+Decline triggers, applied at approval (a test card wins over the amount):
+
+| resultCode | test card | amount ends in |
+|---|---|---|
+| `approved` | `4000000000000000` | anything else |
+| `decline_general` | `4000000000000001` | `.91` |
+| `decline_expired_card` | `4000000000000002` | `.92` |
+| `decline_suspected_fraud` | `4000000000000003` | `.93` |
+| `decline_restricted_card` | `4000000000000004` | `.94` |
+| `decline_invalid_card_number` | `4000000000000005` | `.95` |
+| `decline_not_sufficient_funds` | `4000000000000006` | `.96` (also: over the mandate cap) |
+| `decline_card_not_effective` | `4000000000000007` | `.97` (also: cap expired) |
+| `check_with_acquirer` | `4000000000000008` | `.98` |
+
+## TBC adapter: `:4150` (K1)
+
+`TBC_MODE=sim` (default, **MOCK** bank) or `tbc` (`https://api.tbcbank.ge`, **UNTESTED against the real API**). Listens on 127.0.0.1. Money in tetri. Every response has `provenance: { mode, bank: "mock" | "real-untested", notice }`. POSTs need `content-type: application/json` (except `/callback`).
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/payments` | `{ orderId, mandateId, merchantId, amountTetri }` | `201 Payment` (idempotent per `orderId`) |
+| GET | `/payments/:payId` | | `{ payId, status, resultCode?, amountTetri, confirmedTetri, returnedTetri, approvalUrl? }` |
+| POST | `/payments/:payId/complete` | `{ amountTetri? }` | `Payment` |
+| POST | `/payments/:payId/cancel` | `{}` | `Payment` (uncompleted only) |
+| POST | `/payments/:payId/refund` | `{ amountTetri }` | `Payment` (completed only) |
+| POST | `/payments/:payId/sim-approve` | `{ cardNumber? }` | `Payment` (sim mode only) |
+| POST | `/callback` | `{ PaymentId }` | `200` after reading the status and updating the Gateway |
+| POST | `/watch` | `{ mandateId }` | adds a mandate to the reconciler (tbc mode) |
+| POST | `/reconcile` | `{}` | `{ checkedOrders, fixed, released, mismatches, errors }` (also runs every 15 s) |
+
+The reconciler uses only the Gateway's public API: it replays state the Gateway missed (`/rail-events`), releases open holds and payments of revoked mandates, and reports (never touches) money open at the bank without a matching order. The Gateway does not call the adapter yet.
 
 ## Solana adapter: `:4300` (L2)
 
