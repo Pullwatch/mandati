@@ -281,13 +281,28 @@ export class TxError extends Error {
 /** The RPC endpoint could not be reached or answered with a non-transaction error. */
 export class RpcError extends Error {}
 
+export type AccountInfo = { owner: string; data: Uint8Array };
+export type Simulation = { err: unknown; logs: string[]; accounts: (AccountInfo | null)[] | null };
+
 export type Rpc = {
   getAccountData(address: Pubkey): Promise<Uint8Array | null>;
-  /** Oldest known signature that touched the address (the one that created it), or null. */
+  /** Several accounts read at one slot. */
+  getAccounts(addresses: Pubkey[]): Promise<{ slot: number; accounts: (AccountInfo | null)[] }>;
+  /** Program accounts whose data starts with `prefix` at the given offsets. */
+  findAccounts(programId: Pubkey, match: { offset: number; bytes: Uint8Array }[]): Promise<{ address: Pubkey; data: Uint8Array }[]>;
+  latestBlockhash(): Promise<string>;
+  /** Runs an UNSIGNED legacy message against cluster state; returns the post-state of `watch`. */
+  simulate(message: Uint8Array, watch: Pubkey[], minContextSlot: number): Promise<Simulation>;
+  /** Sends already signed bytes with preflight and waits for `confirmed`. */
+  sendSigned(wire: Uint8Array, signature: string): Promise<string>;
+  /** Oldest known successful signature that touched the address (the one that created it), or null. */
   firstSignature(address: Pubkey): Promise<string | null>;
-  /** Signs, sends with preflight, waits for `confirmed`. Throws TxError if the program refuses. */
+  /** Signs and sends without the pay guard: only for owner-signed vault setup and revoke. Throws TxError if the program refuses. */
   sendAndConfirm(feePayer: Keypair, instructions: Instruction[], extraSigners?: Keypair[]): Promise<string>;
 };
+
+type RawAccount = { owner: string; data: [string, string] } | null;
+const account = (a: RawAccount): AccountInfo | null => (a ? { owner: a.owner, data: new Uint8Array(Buffer.from(a.data[0], "base64")) } : null);
 
 export function httpRpc(url: string, opts: { confirmTimeoutMs?: number } = {}): Rpc {
   let id = 0;
@@ -313,31 +328,64 @@ export function httpRpc(url: string, opts: { confirmTimeoutMs?: number } = {}): 
     return body.result as T;
   }
 
+  async function latestBlockhash() {
+    const { value } = await call<{ value: { blockhash: string } }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
+    return value.blockhash;
+  }
+
+  async function sendSigned(wire: Uint8Array, signature: string) {
+    await call<string>("sendTransaction", [Buffer.from(wire).toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
+    const deadline = Date.now() + (opts.confirmTimeoutMs ?? 60_000);
+    while (Date.now() < deadline) {
+      const st = await call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>("getSignatureStatuses", [[signature]]);
+      const s = st.value[0];
+      if (s?.err) throw new TxError(s.err, []);
+      if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return signature;
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    throw new RpcError(`transaction ${signature} not confirmed in time (it may still land)`);
+  }
+
   return {
+    latestBlockhash,
+    sendSigned,
+
+    async getAccounts(addresses) {
+      const r = await call<{ context: { slot: number }; value: RawAccount[] }>("getMultipleAccounts", [addresses.map((a) => a.base58), { encoding: "base64", commitment: "confirmed" }]);
+      return { slot: r.context.slot, accounts: r.value.map(account) };
+    },
+
+    async findAccounts(programId, match) {
+      const filters = match.map((m) => ({ memcmp: { offset: m.offset, bytes: b58encode(m.bytes) } }));
+      const r = await call<{ pubkey: string; account: { data: [string, string] } }[]>("getProgramAccounts", [programId.base58, { encoding: "base64", commitment: "confirmed", filters }]);
+      return r.map((x) => ({ address: pubkey(x.pubkey), data: new Uint8Array(Buffer.from(x.account.data[0], "base64")) }));
+    },
+
+    async simulate(message, watch, minContextSlot) {
+      // Signature slots are zeroed: nothing has been signed yet. The blockhash is replaced only for the simulation.
+      const signatures = message[0]!;
+      const wire = Buffer.concat([Uint8Array.from(shortvec(signatures)), new Uint8Array(64 * signatures), message]);
+      const r = await call<{ value: { err: unknown; logs: string[] | null; accounts: RawAccount[] | null } }>("simulateTransaction", [
+        wire.toString("base64"),
+        { encoding: "base64", commitment: "confirmed", sigVerify: false, replaceRecentBlockhash: true, minContextSlot, accounts: { encoding: "base64", addresses: watch.map((a) => a.base58) } },
+      ]);
+      return { err: r.value.err, logs: r.value.logs ?? [], accounts: r.value.accounts ? r.value.accounts.map(account) : null };
+    },
+
     async getAccountData(address) {
       const r = await call<{ value: { data: [string, string] } | null }>("getAccountInfo", [address.base58, { encoding: "base64", commitment: "confirmed" }]);
       return r.value ? new Uint8Array(Buffer.from(r.value.data[0], "base64")) : null;
     },
 
     async firstSignature(address) {
-      const r = await call<{ signature: string }[]>("getSignaturesForAddress", [address.base58, { limit: 1000, commitment: "confirmed" }]);
-      return r.length ? r[r.length - 1]!.signature : null;
+      const r = await call<{ signature: string; err: unknown }[]>("getSignaturesForAddress", [address.base58, { limit: 1000, commitment: "confirmed" }]);
+      return r.findLast((x) => !x.err)?.signature ?? null;
     },
 
     async sendAndConfirm(feePayer, instructions, extraSigners = []) {
-      const { value } = await call<{ value: { blockhash: string; lastValidBlockHeight: number } }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
-      const { message, signers } = compileMessage(feePayer.publicKey, instructions, value.blockhash);
+      const { message, signers } = compileMessage(feePayer.publicKey, instructions, await latestBlockhash());
       const { wire, signature } = signTransaction(message, signers, [feePayer, ...extraSigners]);
-      await call<string>("sendTransaction", [Buffer.from(wire).toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
-      const deadline = Date.now() + (opts.confirmTimeoutMs ?? 60_000);
-      while (Date.now() < deadline) {
-        const st = await call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>("getSignatureStatuses", [[signature]]);
-        const s = st.value[0];
-        if (s?.err) throw new TxError(s.err, []);
-        if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return signature;
-        await new Promise((r) => setTimeout(r, 700));
-      }
-      throw new RpcError(`transaction ${signature} not confirmed in time (it may still land)`);
+      return sendSigned(wire, signature);
     },
   };
 }
