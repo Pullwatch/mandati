@@ -6,6 +6,7 @@ import { FEATURE_NAMES } from "./features.ts";
 import { GlyphIcon } from "./icons.tsx";
 import { DEMO, RAIL_NAMES, formatGel, railShares, spentTetri } from "./demoData.ts";
 import { MandateNotFound } from "./MandateChooser.tsx";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import { WalletCard } from "./WalletCard.tsx";
 import type { WalletState } from "./WalletCard.tsx";
 
@@ -105,7 +106,7 @@ export function HomeScreen({
       </div>
 
       <div className="ph-tiles">
-        {(["approvals", "vault", "audit", "demoPanel"] as const).map((f) => (
+        {(["approvals", "vault", "audit", "demoPanel"] as const).filter((f) => !(HOSTED_DEMO && f === "demoPanel")).map((f) => (
           <button key={f} type="button" className="ph-tile" aria-label={FEATURE_NAMES[f]} onClick={() => onOpen(f)}>
             <span className="ph-tile-icon"><GlyphIcon name={f} /></span>
             <span className="ph-tile-label" aria-hidden="true">{FEATURE_NAMES[f]}</span>

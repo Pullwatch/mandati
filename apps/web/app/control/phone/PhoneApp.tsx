@@ -3,6 +3,8 @@
 // back gesture works too. URL: ?tab=<tab> or ?feature=<id>, plus ?mandate=<id> when given.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../../../lib/api.ts";
+import { DEMO_MANDATE_ID, installHostedDemoFetch } from "../../../lib/hostedDemo.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import { getSession, subscribeSession } from "../../../lib/session.ts";
 import { ApprovalsScreen } from "./ApprovalsScreen.tsx";
 import { HomeScreen } from "./HomeScreen.tsx";
@@ -46,6 +48,8 @@ import type { ShopRun, StartResult } from "./shop.ts";
 import { AttackLabScreen } from "./AttackLabScreen.tsx";
 import type { ApprovalItem } from "./approvals.ts";
 
+// Hosted demo: /api/* is answered from recorded demo data in this browser (no services exist).
+installHostedDemoFetch();
 const client = createClient();
 const APPROVALS_POLL_MS = 4_000;
 
@@ -87,6 +91,10 @@ export function PhoneApp({ initialView, mandateParam, demoMandateId = null }: { 
   const [walletAppId, setWalletAppId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (HOSTED_DEMO) {
+      setMandateId(DEMO_MANDATE_ID);
+      return;
+    }
     const init = initialMandate(mandateParam, readStored(storage()));
     if (init.source === "url" && init.id) writeStored(storage(), init.id);
     setMandateId(init.id);
@@ -325,7 +333,7 @@ function Screen(p: {
   if (feature) return <UnderDevelopment feature={feature} onBack={p.onBack} />;
   if (p.view.tab === "more") {
     const switchRow = { id: "switch", label: "Switch mandate", note: p.mandateId ? `now ${maskId(p.mandateId)}` : "none connected", icon: "switch" as const, onPress: p.onChangeMandate };
-    return <ListScreen title="More" items={MORE_ITEMS} onOpen={p.onOpen} actions={[switchRow]} />;
+    return <ListScreen title="More" items={MORE_ITEMS} onOpen={p.onOpen} actions={HOSTED_DEMO ? [] : [switchRow]} />;
   }
   return <HomeScreen wallet={p.wallet} notFoundId={p.notFoundId} onChangeMandate={p.onChangeMandate} onOpen={p.onOpen} onRetryWallet={p.onRetryWallet} />;
 }

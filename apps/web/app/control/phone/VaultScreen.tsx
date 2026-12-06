@@ -1,5 +1,6 @@
 "use client";
 // Vault: the mandate's Solana vault on devnet (lock #2), with Explorer links for the vault, the program and each payment.
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import { EmptyBlock, ErrorBlock, ExternalLink, LoadingBlock, BackBar } from "./states.tsx";
 import type { Load } from "./live.ts";
 import type { VaultModel } from "./vault.ts";
@@ -34,7 +35,7 @@ function VaultBody({ m }: { m: VaultModel }) {
   const v = m.vault;
   return (
     <>
-      <p className="ph-live-note"><span className="ph-src ph-src-live">Live</span> Solana devnet</p>
+      <p className="ph-live-note">{HOSTED_DEMO ? <><span className="ph-src ph-src-demo">Demo data</span> recorded, not read from Solana</> : <><span className="ph-src ph-src-live">Live</span> Solana devnet</>}</p>
       {v ? (
         <div className="ph-card ph-vault-card">
           <span className="ph-wallet-top">

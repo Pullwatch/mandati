@@ -3,6 +3,8 @@
 // shows the outcome per scenario. "tried" lines can quote raw hostile shop text: rendered as text only.
 import { useState } from "react";
 import { LAB_ITEMS, OUTCOME_TONE, runLabItem } from "./attackLab.ts";
+import { HOSTED_TEXT } from "../../../lib/hostedDemo.ts";
+import { HOSTED_DEMO } from "../../../lib/hostedRoutes.ts";
 import type { LabItem, LabReply } from "./attackLab.ts";
 import { BackBar } from "./states.tsx";
 
@@ -34,9 +36,13 @@ export function AttackLabScreen({ onBack, run = runLabItem }: { onBack: () => vo
           <h1 id="ph-lab-title" className="ph-title">Attack lab</h1>
         </div>
       </header>
+      {HOSTED_DEMO ? (
+        <p className="ph-intro ph-title-pad"><span className="ph-src ph-src-demo">{HOSTED_TEXT.badge.en}</span> These are recorded results of the attack runs. Nothing is fired live here; run the local stack to fire them for real.</p>
+      ) : (
       <p className="ph-intro ph-title-pad">
         Each run goes against the running services with its own test mandate (public DEV key). Bank and shops are MOCK, Solana is devnet. Your mandate is not touched.
       </p>
+      )}
       {groups.map((g) => (
         <div key={g.title}>
           <h2 className="ph-group">{g.title}</h2>
