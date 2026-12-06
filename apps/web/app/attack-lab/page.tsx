@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
 import { formatGel } from "@mandati/shared";
 import type { ReasonCode } from "@mandati/shared";
@@ -8,7 +7,7 @@ import type { LabReply } from "../../lib/attacklab/client.ts";
 import { SCENARIO_IDS } from "../../lib/attacklab/contracts.ts";
 import type { Probe, RunResult, ScenarioId } from "../../lib/attacklab/contracts.ts";
 import { AUDIT_STATUS, CODE_FROM, LAB, LAYER, PROBE_STATUS, SCENARIO_TEXT, VERDICT } from "../../lib/attacklab/text.ts";
-import { REASON, UI, t } from "../../lib/text.ts";
+import { REASON, t } from "../../lib/text.ts";
 import type { Text } from "../../lib/text.ts";
 
 /** Georgian large, English under it, so a mixed room can read both. */
@@ -76,11 +75,7 @@ export default function AttackLabPage() {
 
   return (
     <>
-      <header className="top">
-        <Link href="/" className="brand">{t(UI.appName)}</Link>
-        <Link href="/" className="ext">← {t(LAB.back)}</Link>
-      </header>
-      <main id="main">
+      <div className="lab-page">
         <div className="lab-intro">
           <h1><Both x={LAB.heading} /></h1>
           <p className="lead">{t(LAB.lead)}</p>
@@ -109,7 +104,7 @@ export default function AttackLabPage() {
             );
           })}
         </ol>
-      </main>
+      </div>
     </>
   );
 }

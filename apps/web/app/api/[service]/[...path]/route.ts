@@ -1,9 +1,10 @@
-import { DEFAULT_SERVICE_URLS, isAllowed, isServiceName } from "../../../../lib/proxy.ts";
-import type { ServiceName } from "../../../../lib/proxy.ts";
+import { DEFAULT_SERVICE_URLS, SHOP_URLS, isAllowed, isServiceName, isShopService } from "../../../../lib/proxy.ts";
+import type { ServiceName, ShopService } from "../../../../lib/proxy.ts";
 
 export const dynamic = "force-dynamic";
 
-function baseUrl(service: ServiceName): string {
+function baseUrl(service: ServiceName | ShopService): string {
+  if (isShopService(service)) return SHOP_URLS[service];
   const configured = {
     gateway: process.env.NEXT_PUBLIC_GATEWAY_URL,
     agent: process.env.NEXT_PUBLIC_AGENT_URL,
@@ -18,7 +19,7 @@ const error = (status: number, code: string, message: string) => Response.json({
 async function forward(request: Request, ctx: { params: Promise<{ service: string; path: string[] }> }): Promise<Response> {
   const { service, path } = await ctx.params;
   const target = path.join("/");
-  if (!isServiceName(service) || !isAllowed(service, request.method, target)) {
+  if (!(isServiceName(service) || isShopService(service)) || !isAllowed(service, request.method, target)) {
     return error(404, "NOT_FOUND", "this path is not exposed to the web app");
   }
   // A JSON content type forces a CORS preflight, so other sites cannot POST here from a visitor's browser.

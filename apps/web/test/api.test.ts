@@ -188,3 +188,15 @@ test("mockVerifyAudit returns ok", async () => {
   assert.deepEqual(await mockVerifyAudit(signed, [run], null), { ok: true });
   assert.deepEqual(await mockVerifyAudit(signed, [], null), { ok: true });
 });
+
+test("shops expose only their read-only catalog; no shop quote, no write, no other path", () => {
+  for (const shop of ["shop-pharmacy", "shop-grocery", "shop-market"]) {
+    assert.equal(isAllowed(shop, "GET", "catalog"), true);
+    assert.equal(isAllowed(shop, "POST", "catalog"), false);
+    assert.equal(isAllowed(shop, "POST", "quote"), false);
+    assert.equal(isAllowed(shop, "GET", "products/phr-bp-monitor"), false);
+    assert.equal(isAllowed(shop, "GET", "../health"), false);
+  }
+  assert.equal(isAllowed("shop-other", "GET", "catalog"), false);
+  assert.equal(isAllowed("gateway", "GET", "catalog"), false);
+});

@@ -17,6 +17,12 @@ const TABS = [
   { href: "/proof", label: PROOF.nav, icon: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5" },
 ];
 
+const MORE = [
+  { href: "/versus", label: VS.short, aria: VS.link },
+  { href: "/demo", label: DEMO.link, aria: DEMO.link },
+  { href: "/attack-lab", label: DEMO.attacks, aria: DEMO.lab },
+];
+
 const up = async () => {
   try {
     await api.health("gateway");
@@ -47,9 +53,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="top">
         <Link href="/" className="brand">{t(UI.appName)}</Link>
         <nav className="extra" aria-label={t(DEMO.link)}>
-          <Link href="/demo" aria-current={path === "/demo" ? "page" : undefined}>{t(DEMO.link)}</Link>
-          <Link href="/versus" aria-current={path === "/versus" ? "page" : undefined} aria-label={t(VS.link)}>{t(VS.short)}</Link>
-          <Link href="/attack-lab" aria-label={t(DEMO.lab)}>{t(DEMO.attacks)}</Link>
+          {MORE.map((m) => (
+            <Link key={m.href} href={m.href} aria-current={path === m.href ? "page" : undefined} aria-label={t(m.aria)}>{t(m.label)}</Link>
+          ))}
         </nav>
         <nav aria-label={t(UI.appName)} className="tabs">
           {TABS.map((tab) => (
