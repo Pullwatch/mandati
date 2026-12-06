@@ -1,0 +1,28 @@
+{
+  "note": "koiafk's OWN devnet setup. The mint below is a koiafk TEST mint, not DEVGEL. Public addresses only; keys are in .keys/devnet.",
+  "cluster": "devnet",
+  "programId": "7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp",
+  "devgelMint": "9YH3dUtR6Ac6QTzjymLUD3Q2ZhnEPZ15KhSJfeAMRJXF",
+  "devgelDecimals": 2,
+  "owner": {
+    "wallet": "CoX2a2hrq6UFzVrQdKfM2udNobZUm5vPaGusCdMjzsRd",
+    "tokenAccount": "38jxZrJ3io6qvX39oLqp7jo6t6fUxq5ZGHqLrAbL4TtU",
+    "note": "simulates Nino's wallet; mint authority of the koiafk test mint"
+  },
+  "agent": "DDtfommfajRG2CNJD4KdTx9g21VgrA7Uv2eLTXzUeFor",
+  "approver": "85gxVNQi242UwMNwaeFrxpCfFGsYjvik24zH99uYZaQK",
+  "merchants": {
+    "kutaisi-pharmacy": {
+      "wallet": "2XVh3mGMUBXyyLndUSLFphdoxLT24P6t5PAsZBemafDE",
+      "tokenAccount": "4GM54DbTR7bBJWwRi9Dy49M3Dsz8Xp4wxmYyB1sFSoPc"
+    },
+    "kutaisi-grocery": {
+      "wallet": "HkrqqeZXe4uVvaHty5v98FzqYj7YJMExV7MAmNRK9uny",
+      "tokenAccount": "3wWQuLxPVAKfb8JhJjKUgGUJhLiQVhrCYSf2VjQugWSi"
+    },
+    "kutaisi-market": {
+      "wallet": "396XNGevDZS2fm5iXPcV8v16DsouJbf5Ap5zieTZy9rP",
+      "tokenAccount": "Ff5GbsBsxaevuc5DPbbKMbgTHdrrYkCcm82khdLqdvxY"
+    }
+  }
+}

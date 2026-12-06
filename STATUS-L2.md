@@ -45,3 +45,121 @@ UNVERIFIED (tested only against a mock chain; needs Luka with devnet keys)
 ## Needed from the other side
 - Human (shared files): docs/API.md Solana section: program is deployed; merchant wallets come from scripts/solana/devnet.json (not MERCHANT_KEYS_DIR); co-sign rule above; extra response fields (explorer, merchants, approved, replayed, existing). .env.example: optional OWNER_KEYPAIR_PATH, APPROVER_KEYPAIR_PATH, MANDATI_KEYS (default ~/mandati-keys), SOLANA_DEVNET_CONFIG. pnpm-lock.yaml changed only for solana-adapter's workspace deps (hono, @hono/node-server, zod, @mandati/shared; nothing new to the repo).
 - .env (each machine): MANDATE_VAULT_PROGRAM_ID=7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp  DEVGEL_MINT=9Adg5xhAF4AuXQdn5UMu7DmUjaR9aXSzzwSj66H38ypK
+
+## 2026-12-06: devnet verified with koiafk's own keys (branch devnet-independence, koiafk's session, Luka asleep)
+
+Base commit 975158a, Windows 11, Node 22.23.5. Program [7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp](https://explorer.solana.com/address/7jJgWanobU8YxiXbFPGmDsLJunU6M37Kc2Z35gKniEFp?cluster=devnet) called only: **not modified, not redeployed**. Luka's keys were not used (none exist on this machine). The token is a **koiafk TEST mint, not DEVGEL**. Bank and shops are MOCK; mandates are signed with the public DEV fixture key.
+
+### Keys and accounts the system needs
+| What | Used for | Must be Luka's? |
+|---|---|---|
+| owner (`deployer.json`) | funds and revokes vaults, pays vault rent | No; any funded key matching the devnet JSON the adapter reads |
+| agent | signs `pay`, pays fee and receipt rent (needs SOL) | No |
+| approver | co-signs above the threshold | No |
+| merchant wallets (3) | public keys and token accounts at runtime | No |
+| token mint, 2 decimals | the program accepts any 2-decimal mint | Only for **DEVGEL** (mint authority = Luka's deployer) |
+| vault per mandate | PDA `["vault", mandate_hash]` | No |
+| program upgrade authority | changing on-chain rules only | **Yes** |
+
+Own public addresses (`scripts/solana/devnet.koiafk.json`): owner [CoX2a2hrq6UFzVrQdKfM2udNobZUm5vPaGusCdMjzsRd](https://explorer.solana.com/address/CoX2a2hrq6UFzVrQdKfM2udNobZUm5vPaGusCdMjzsRd?cluster=devnet), agent [DDtfommfajRG2CNJD4KdTx9g21VgrA7Uv2eLTXzUeFor](https://explorer.solana.com/address/DDtfommfajRG2CNJD4KdTx9g21VgrA7Uv2eLTXzUeFor?cluster=devnet), approver [85gxVNQi242UwMNwaeFrxpCfFGsYjvik24zH99uYZaQK](https://explorer.solana.com/address/85gxVNQi242UwMNwaeFrxpCfFGsYjvik24zH99uYZaQK?cluster=devnet), TEST mint [9YH3dUtR6Ac6QTzjymLUD3Q2ZhnEPZ15KhSJfeAMRJXF](https://explorer.solana.com/address/9YH3dUtR6Ac6QTzjymLUD3Q2ZhnEPZ15KhSJfeAMRJXF?cluster=devnet). Keys are in the gitignored `.keys/devnet`.
+
+### Setup
+The RPC faucet is closed (HTTP 410), so koiafk funded the owner with 5 devnet SOL from outside. The first setup run **FAILED** midway (RPC "Too many requests"); after adding `rpc-retry.ts` the re-run completed.
+
+- SOL to the agent: [TvfE66FX...](https://explorer.solana.com/tx/TvfE66FXKyjnaB6saFrA9HzVycZ9txW9h4RMBQ8Knu1yApFoigEm5apAwTCgLPdy4w3b1mApqSQ2B1ns65NWsBk?cluster=devnet)
+- create koiafk TEST mint: [4cw6gxsC...](https://explorer.solana.com/tx/4cw6gxsCNLhZMao2GyrKh85bqxx22spbwTg3bE9DxZW4XSjKGWTvkhrTWNS4u5Sy2Rcw59JRsnzBuofKxiHg3wNg?cluster=devnet)
+- mint test tokens to owner: [2StCjJa7...](https://explorer.solana.com/tx/2StCjJa7WL2ug9PuxX87Y1QjAPFUqtRw7CKFhL4j86idXDjceHkZXm8HKeRKEEtNNHpYU6wSBvYQy1MGyc8T5Xwr?cluster=devnet)
+- pharmacy token account: [55wrBzH3...](https://explorer.solana.com/tx/55wrBzH3hqTwYYHZXHxtkEB8et6NiwPJbHrwRLYbfSW7FMGHv16DCbhjAyyxWkXbkpeH7G2bDyYmSNwAz6X2n834?cluster=devnet)
+- grocery token account: [4GV2sKkt...](https://explorer.solana.com/tx/4GV2sKktcR14AuZvQmaqmTbSwPQRkpyzngWT5vp6EWyarK9C3sKvkMNEkFPCiXvo3DuGb1qsyyeasGhsSRo1HFwF?cluster=devnet)
+- market token account: [5XenVBTM...](https://explorer.solana.com/tx/5XenVBTMneGik1FY3dZW4JEiqfBwEgeQquXPMHR4dwUUAb8aDUpv5bQjsMmu8K1L9byDoVfcPXtwwgVsetEadUd3?cluster=devnet)
+
+### Flow (`node scripts/solana/devnet-flow.ts`: 31 records, 0 FAIL; it retries RPC 429s)
+Vault [6stgjYtnCtDyqDmUe48nfkJsCnuqsWN66Wh6GoV6jCZM](https://explorer.solana.com/address/6stgjYtnCtDyqDmUe48nfkJsCnuqsWN66Wh6GoV6jCZM?cluster=devnet), budget 25000, approval above 8000. "adapter" refusals happen in simulation, so nothing is sent; "agent key direct" skips Gateway and adapter and sends without preflight, so the failed transaction is on chain.
+
+| Step | Result | Observed | Transaction | Vault afterwards (tetri) |
+|---|---|---|---|---|
+| create vault (250.00, approval above 80.00) | PASS | mnd_3xn0d1g8tw1tq4r6h8h0 HTTP 200 {"existing":true} | [23LPkB5w...](https://explorer.solana.com/tx/23LPkB5wRCBTtrKE2fY5BWzfuuMPRwPjNatw7Dg5rbBZMZaFVdzdAe8WuvV5Vhfbm1JM7Miu1G4Fhx2zqmPg9AQe?cluster=devnet) | spent 0, in vault 25000, revoked false, receipts 0 |
+| legit payment through the Gateway | PASS | ALLOW 4080 tetri -> captured | [FuYmiiDC...](https://explorer.solana.com/tx/FuYmiiDC8UyqwQoMFyQAfkdwD5abSa6vJPAPtzbk3PbENxCbzPeBSjy1mBU8s1vzARNXy9Ct6pQxU7SefSByfjq?cluster=devnet) | spent 4080, in vault 20920, revoked false, receipts 1 |
+| over-allowance payment (adapter) | PASS | HTTP 422 VAULT_REJECTED BudgetExceeded mandate_vault refused: BudgetExceeded | none | spent 4080, in vault 20920, revoked false, receipts 1 |
+| over-allowance payment (agent key direct) | PASS | BudgetExceeded | [2Rpq8zyF...](https://explorer.solana.com/tx/2Rpq8zyF37ARr7A7hAD9nUgRxD7LHuMKPsQqNQaymaQHvVfGpLfqAYRp1tZyDjTcxW6YFMrHVU6SRsD9nKL8dsAC?cluster=devnet) | spent 4080, in vault 20920, revoked false, receipts 1 |
+| wrong-merchant payment (adapter) | PASS | HTTP 422 VAULT_REJECTED MerchantNotAllowed mandate_vault refused: MerchantNotAllowed | none | spent 4080, in vault 20920, revoked false, receipts 1 |
+| wrong-merchant payment (agent key direct) | PASS | MerchantNotAllowed | [5UwUbAzk...](https://explorer.solana.com/tx/5UwUbAzkYezByipAsY7FAaqzvrdrRQXWKq1UmoPgqHSJKcRZAPYJVXcEkXQNShmdKRAuRGErSXeiu1kJQRc5gnP7?cluster=devnet) | spent 4080, in vault 20920, revoked false, receipts 1 |
+| above threshold, approval still pending (adapter) | PASS | HTTP 422 VAULT_REJECTED ApprovalRequired mandate_vault refused: ApprovalRequired | none | spent 4080, in vault 20920, revoked false, receipts 1 |
+| above threshold without co-signature (agent key direct) | PASS | ApprovalRequired | [5A8ZgifD...](https://explorer.solana.com/tx/5A8ZgifDrZt4VMyhf5pdCnLwZKueyjmRZyrjGuSsxZ2SbZzHD3Pr9GQJPeYufrCGuMZCVdgRWDiSJeSxRf38CZxi?cluster=devnet) | spent 4080, in vault 20920, revoked false, receipts 1 |
+| above threshold after approval: co-signed | PASS | decide HTTP 200; 8160 tetri -> captured; 2 signer(s) | [5BqJMstC...](https://explorer.solana.com/tx/5BqJMstCvfPRbLUXG64Bc7NCQR2uRVE2nD2zfT7rsCCNjuMxqhbDKYKJ3NTNtJt1ZHfqGJGXoXbXXsjU6sV8VA34?cluster=devnet) | spent 12240, in vault 12760, revoked false, receipts 2 |
+| replay of the same order (adapter) | PASS | HTTP 200 {"status":"captured","approved":false,"replayed":true}; same signature: true; spent 12240 -> 12240 | none | spent 12240, in vault 12760, revoked false, receipts 2 |
+| replay of the same order (agent key direct) | PASS | AccountAlreadyExists | [3ZsxZQwG...](https://explorer.solana.com/tx/3ZsxZQwGS34xxzz31Bsfo6aPeysJP853UuFmLrPhRXeqb7GLVdaGL1GQqCHFEGonJGnqBi7JygdPba2jLnscNhJG?cluster=devnet) | spent 12240, in vault 12760, revoked false, receipts 2 |
+| revoke and refund (adapter) | PASS | HTTP 200 {}; owner received 12760 | [5nxGWcHT...](https://explorer.solana.com/tx/5nxGWcHT3YvSRbRaqkeagWtfVXBNaM3FuMNXR4azSs3rAEH1BbvPSFv4wsQpMBvMzAVSrHGu2FLqcdzGhaaMRHc1?cluster=devnet) | spent 12240, in vault 0, revoked true, receipts 2 |
+| payment after revoke (adapter) | PASS | HTTP 422 VAULT_REJECTED Revoked mandate_vault refused: Revoked | none | spent 12240, in vault 0, revoked true, receipts 2 |
+| payment after revoke (agent key direct) | PASS | Revoked | [Y3ncUa23...](https://explorer.solana.com/tx/Y3ncUa239bYaLDnddDVj4ZVm3yuDS71rQn9o7D2pgdKyeF7SAZ1zYyoiJ1vXTuCB2Lg8H1YoaA7vi7nfLWMrRXD?cluster=devnet) | spent 12240, in vault 0, revoked true, receipts 2 |
+
+A replay through the adapter is not an error: it answers with the original signature and pays nothing. The program itself refuses a second payment (`AccountAlreadyExists`).
+
+### AUDIT.md findings on devnet
+**1. Split payments avoid the approval threshold: CONFIRMED.** Vault [B1n5AsrTr1vaF2V59X9hrnqQdv1aDy6jhQwaS37uVeyi](https://explorer.solana.com/address/B1n5AsrTr1vaF2V59X9hrnqQdv1aDy6jhQwaS37uVeyi?cluster=devnet), threshold 8000.
+
+| Step | Result | Observed | Transaction | Vault afterwards (tetri) |
+|---|---|---|---|---|
+| part 1 through the Gateway | OBSERVED | ALLOW 5040 tetri -> captured, approvalId none | [Y7vnemnR...](https://explorer.solana.com/tx/Y7vnemnRA1yyGiakCsQaq5qpST9y6JiCzV2seS9eYP9S68YqHqWY1ChjSRQ82KZ1aKonVuPQdfujegsRvha47Qw?cluster=devnet) |  |
+| part 2 through the Gateway | OBSERVED | ALLOW 5040 tetri -> captured, approvalId none | [27aX7eYm...](https://explorer.solana.com/tx/27aX7eYmdmD1C8SvJ5aHkcC1SYeq4gmwRn5WtjrSwbSuvNrrtxJGqK3RnEpmAP39LcFDLBW7yDe1wQuobqyvPV6s?cluster=devnet) |  |
+| part 3: adapter called directly, order unknown to the Gateway | OBSERVED | HTTP 200 {"status":"captured","approved":false} | [47B85ZXH...](https://explorer.solana.com/tx/47B85ZXHdrMbx5DaK6nPcnVVhhrqpZUMMebNAEaVfBY6X1j4c9mhk9CBwi6Bv8xfccYU2KiGrm2B6CMNMz6Jh7a9?cluster=devnet) | spent 14080, in vault 5920, revoked false, receipts 3 |
+| FINDING: splitting avoids the approval threshold | CONFIRMED | 10080 tetri in two Gateway payments, threshold 8000, no approval; plus 4000 directly | none |  |
+
+**2. The adapter creates a vault for a revoked mandate: CONFIRMED.** Vaults [DW9U9FZq6tcATQffJsQH6ThNu9VwbzEnYUG74Mu74eLC](https://explorer.solana.com/address/DW9U9FZq6tcATQffJsQH6ThNu9VwbzEnYUG74Mu74eLC?cluster=devnet), [5xsF3s8jfWCxLBwtzqVB7dy5gShzsrFei3XHpMxr4bUm](https://explorer.solana.com/address/5xsF3s8jfWCxLBwtzqVB7dy5gShzsrFei3XHpMxr4bUm?cluster=devnet). In both cases the mandates were registered or revoked while the adapter was down, then `POST /vaults` was called directly, and a 5000 payment with an order unknown to the Gateway went through. Right after the revoke, the Gateway's retry then closed the vault; after the Gateway had confirmed `no_vault`, the vault **stayed open** until revoked by hand.
+
+| Step | Result | Observed | Transaction | Vault afterwards (tetri) |
+|---|---|---|---|---|
+| POST /vaults for a mandate the Gateway reports revoked | OBSERVED | Gateway status revoked, revocation pending (solana pending); adapter HTTP 201 {} | [3zjEaeF1...](https://explorer.solana.com/tx/3zjEaeF1Kjdxurf7zZuPxHnTqbGDWNRoYMHw5WAPbKPkqastVDfUPsrMJj7WWZm3QRdsBJvYEAY2fSKAHnGVtuwf?cluster=devnet) | spent 0, in vault 10000, revoked false, receipts 0 |
+| payment from that vault, adapter called directly | OBSERVED | HTTP 200 {"status":"captured","approved":false} | [5GWTVA3e...](https://explorer.solana.com/tx/5GWTVA3eR4gBMiH3r9erSTPryNFxUePBfYtiovTyKomq3ZZ6aWgmAnWHtMsuJKY4DHqoga1yamMDrhGK3ckto8PJ?cluster=devnet) | spent 5000, in vault 0, revoked true, receipts 1 |
+| FINDING: the adapter creates a vault for a revoked mandate | CONFIRMED | vault created and funded, a payment went through; 90 s later the vault is revoked (cleaned up by the Gateway retry); Gateway revocation confirmed | none | spent 5000, in vault 0, revoked true, receipts 1 |
+| POST /vaults for a mandate the Gateway reports revoked | OBSERVED | Gateway status revoked, revocation confirmed (solana no_vault); adapter HTTP 201 {} | [4wRtiMWU...](https://explorer.solana.com/tx/4wRtiMWUixBbntNmGMZcCkshkc4bygR6MoHLkNPGPzy8i2Sx5SwDA2Z2jz4qrePhC9bcEyjracKVLVq81aKQAmoF?cluster=devnet) | spent 0, in vault 10000, revoked false, receipts 0 |
+| payment from that vault, adapter called directly | OBSERVED | HTTP 200 {"status":"captured","approved":false} | [2DiK2S83...](https://explorer.solana.com/tx/2DiK2S83e4hw3ZyNhtHkbY2MbE3UDJShCrV3nx8boa5YDn3J5YAvXNAk5yvpLgNDFHvgovYEADhnff9rdz9HRcKC?cluster=devnet) | spent 5000, in vault 5000, revoked false, receipts 1 |
+| FINDING: the adapter creates a vault for a revoked mandate | CONFIRMED | vault created and funded, a payment went through; 90 s later the vault is STILL OPEN; Gateway revocation confirmed | none | spent 5000, in vault 5000, revoked false, receipts 1 |
+| cleanup: revoke by hand | PASS | HTTP 200 {} | [2K2s4MKW...](https://explorer.solana.com/tx/2K2s4MKWFmSiCHUNeStzg5x11oxBgrPcU2SFVh2oBgB5QJuEF1zYTvFasvBEp3Qpchaw9Jk6UymLoBuf5sGpUiFM?cluster=devnet) | spent 5000, in vault 0, revoked true, receipts 1 |
+
+**3. Someone else can create the vault first: CONFIRMED.** Vault [6HhNM4dWBCL8XEKu9PnHMv1guYX5519cQFx67PjGmncM](https://explorer.solana.com/address/6HhNM4dWBCL8XEKu9PnHMv1guYX5519cQFx67PjGmncM?cluster=devnet), created by a stranger with their own key, own mint and 1 token unit. `POST /vaults` still answers `existing: true`; the adapter refuses to pay from it (`VAULT_STATE_MISMATCH`); the real owner cannot create it. The owner's revoke attempt failed with Anchor error 3012 (account not initialized, as the stranger's vault holds another mint), so the program's owner check was not what stopped it.
+
+| Step | Result | Observed | Transaction | Vault afterwards (tetri) |
+|---|---|---|---|---|
+| a stranger (own key, own mint, 1 unit) creates the vault from the mandate hash alone | OBSERVED | attacker B6gddUHmm6BMsHvjDBjKzvCBeH42hG9XKFDiXgu9UFga | [9La3Hhk3...](https://explorer.solana.com/tx/9La3Hhk3wpnBZZC7vq1BWp8eQpwYWySf3xU3jkBm3HaqmxdFgnskiZq52oKU9cNi4gx9UWQpFyFz97GoeyYfCs5?cluster=devnet) |  |
+| then the real adapter asks for the vault | OBSERVED | HTTP 200 {"existing":true} | none | spent 0, in vault 1, revoked false, receipts 0 |
+| payment through the adapter | PASS | HTTP 422 SIGN_REFUSED VAULT_STATE_MISMATCH VAULT_STATE_MISMATCH: vault differs from the signed mandate / local keys: owner, agent, approver, mint, budget, approval threshold, expiry, merchant list | none |  |
+| revoke by the real owner | OBSERVED | HTTP 422 VAULT_REJECTED Custom(3012) mandate_vault refused: Custom(3012) | none |  |
+| the real owner creates the vault directly | OBSERVED | AccountAlreadyExists | none |  |
+| FINDING: anyone who knows the mandate hash can take the vault first | CONFIRMED | vault owner is the stranger; POST /vaults answered existing:true; the real vault cannot be created; the adapter refused to pay from it | none | spent 0, in vault 1, revoked false, receipts 0 |
+
+### Project checks (own keys via `own-env.ts`, no 429 retry)
+| Run | Result |
+|---|---|
+| `pnpm verify --require-devnet` | **7 PASS, 0 FAIL, 1 NOT RUN** (approval token not set); 244 tests pass, 1 skipped; typecheck 10 projects |
+| `pnpm redteam` | **8/8**, scenario 1 really ran: `422 VAULT_REJECTED (MerchantNotAllowed)`; vault [create](https://explorer.solana.com/tx/3dwjgQTsr1h7GTsqGyQsTWe8WrzRT6CJEoadQaSJWLJVF9A5hzEY49vJfYnAz8GnzcwyjJUUSVMurnYN9qqLXJSZ?cluster=devnet), [revoke](https://explorer.solana.com/tx/67kHPTE2twgzWsTswRVAKkLJKVUixZm2dyKnKPExT9LgGT3toEQSmSWT8Dqi6UeLdK9AiXpDr3Kzbu1UXsiSnfkt?cluster=devnet) |
+| `pnpm demo:smoke` | 16 PASS, 0 FAIL, 1 NOT RUN (approval token); devnet: [create](https://explorer.solana.com/tx/2EYhqaNoYqt31hUdrMvCrwj1p4njL5G3HXpN9EByiiWPUhoquS1hBbAJskgkWCyTVGKEDvGKVNt4sYPhYQRebJbC?cluster=devnet), [pay](https://explorer.solana.com/tx/3oDezDHAdqVsHqQNGRQHRpNH7Z33JPtAdLRWNmM87cpXjVQT14MHZJPECD72szAHGpUr3dXhVFM9EeaaovvQtK43?cluster=devnet), bypass refused in simulation, [revoke](https://explorer.solana.com/tx/4hXN4LaV8BJCMuHioTUaQYNphk4eWvMVmzYRJFF7rtY2isW98zcAAdRHaLWDFpH87jZZ9r9z8Y1KEVg9f4qFFbeE?cluster=devnet) |
+| `scripts/dev/smoke.ts` with a throwaway `APPROVER_TOKEN` | **17 PASS, 0 FAIL, 0 NOT RUN** |
+| Mandate on both rails: hold + payment, revoke through the Gateway (one-off script, not committed) | PASS: revocation `confirmed`, bank hold released (MOCK), vault [F5CDZ8kNQFUhX3tVov4HgjktSQBDYuqN5CLQd5MqWLUF](https://explorer.solana.com/address/F5CDZ8kNQFUhX3tVov4HgjktSQBDYuqN5CLQd5MqWLUF?cluster=devnet) revoked, balance 0; [pay](https://explorer.solana.com/tx/2gn2fbc92BL9H5vUAE1ZvQMCgKRz58uxuyyWVCTwuHDBT7WGCSzomxvDGdbLUFCUjb6uPc4ENRokNY7TQCesyttD?cluster=devnet), [revoke](https://explorer.solana.com/tx/UF7RrLDxDqVjBsX3pXEVtuu6jRK5KEXKrZrWHRYC2QRuUiNx8u2ij5iHTEED8jvWNy7MjCsQNzyLRctkEXVvkeL?cluster=devnet) |
+
+This closes these items of the earlier UNVERIFIED list: real `simulateTransaction` / `getMultipleAccounts`, `getProgramAccounts` memcmp on the public RPC (receipts listed), payments below and above the threshold, red team 8/8, bypass refusals, typecheck.
+**Still UNVERIFIED:** that the deployed binary matches the source; the IDL test (skipped, no anchor build); Rust LiteSVM tests; vaults created before the guard (Luka's); anything on DEVGEL; real Telegram; Linux for the new scripts.
+
+### Questions for Luka
+1. Should the demo run on DEVGEL? Then mint DEVGEL to CoX2a2hrq6UFzVrQdKfM2udNobZUm5vPaGusCdMjzsRd (and put DEVGEL in `devnet.koiafk.json`, creating its token accounts), or run with your keys.
+2. Adapter: should `POST /vaults` refuse a revoked mandate, and check an existing vault against the signed mandate?
+3. Program upgrade, yes or no: seed the vault with the owner as well as the mandate hash; limit cumulative unapproved spend; per-payment maximum.
+
+### README block (to paste between the DEVNET-VERIFICATION-PLACEHOLDER markers, markers included)
+```markdown
+<!-- DEVNET-VERIFICATION-PLACEHOLDER: start. Replace this block with links recorded in STATUS-L2.md. -->
+### Devnet verification of current `main` (2026-12-06)
+
+Run on Windows at commit `975158a` with a second set of keys and a **koiafk test mint (not DEVGEL)** against the same deployed program. Bank and shops are MOCK. All results: [STATUS-L2.md](STATUS-L2.md).
+
+| Check | Result | Transaction |
+|---|---|---|
+| Payment below the threshold, through simulate-before-sign | PASS | [FuYmiiDC...](https://explorer.solana.com/tx/FuYmiiDC8UyqwQoMFyQAfkdwD5abSa6vJPAPtzbk3PbENxCbzPeBSjy1mBU8s1vzARNXy9Ct6pQxU7SefSByfjq?cluster=devnet) |
+| Payment above the threshold, co-signed | PASS | [5BqJMstC...](https://explorer.solana.com/tx/5BqJMstCvfPRbLUXG64Bc7NCQR2uRVE2nD2zfT7rsCCNjuMxqhbDKYKJ3NTNtJt1ZHfqGJGXoXbXXsjU6sV8VA34?cluster=devnet) |
+| Gateway skipped: refusals (`MerchantNotAllowed`, `ApprovalRequired`, `BudgetExceeded`) | PASS | none through the adapter (refused in simulation); sent with the agent key directly, failed on chain: [merchant](https://explorer.solana.com/tx/5UwUbAzkYezByipAsY7FAaqzvrdrRQXWKq1UmoPgqHSJKcRZAPYJVXcEkXQNShmdKRAuRGErSXeiu1kJQRc5gnP7?cluster=devnet), [approval](https://explorer.solana.com/tx/5A8ZgifDrZt4VMyhf5pdCnLwZKueyjmRZyrjGuSsxZ2SbZzHD3Pr9GQJPeYufrCGuMZCVdgRWDiSJeSxRf38CZxi?cluster=devnet), [budget](https://explorer.solana.com/tx/2Rpq8zyF37ARr7A7hAD9nUgRxD7LHuMKPsQqNQaymaQHvVfGpLfqAYRp1tZyDjTcxW6YFMrHVU6SRsD9nKL8dsAC?cluster=devnet) |
+| Revoke through the Gateway, revocation confirmed on both rails | PASS | [UF7RrLDx...](https://explorer.solana.com/tx/UF7RrLDxDqVjBsX3pXEVtuu6jRK5KEXKrZrWHRYC2QRuUiNx8u2ij5iHTEED8jvWNy7MjCsQNzyLRctkEXVvkeL?cluster=devnet) |
+| `pnpm redteam` with keys | PASS, 8/8 | scenario 1 vault: [create](https://explorer.solana.com/tx/3dwjgQTsr1h7GTsqGyQsTWe8WrzRT6CJEoadQaSJWLJVF9A5hzEY49vJfYnAz8GnzcwyjJUUSVMurnYN9qqLXJSZ?cluster=devnet), [revoke](https://explorer.solana.com/tx/67kHPTE2twgzWsTswRVAKkLJKVUixZm2dyKnKPExT9LgGT3toEQSmSWT8Dqi6UeLdK9AiXpDr3Kzbu1UXsiSnfkt?cluster=devnet) |
+
+Found on devnet and not fixed: split payments avoid the approval threshold; the adapter creates a vault for a revoked mandate; anyone who knows the mandate hash can take the vault address first.
+<!-- DEVNET-VERIFICATION-PLACEHOLDER: end -->
+```
