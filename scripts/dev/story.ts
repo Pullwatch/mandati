@@ -278,9 +278,19 @@ export function createStory(urls: Urls = URLS, options: { runTimeoutMs?: number 
 
     async bypass(): Promise<Result> {
       if (!solanaMandate) return notRun("no devnet vault");
-      const res = await call("POST", `${urls.solana}/payments`, { orderId: newId("ord"), mandateId: solanaMandate.id, merchantId: "kutaisi-market", amountTetri: 5_000 });
-      const program = String(res.body?.error?.details?.programError ?? "");
-      return verdict(res.status === 422 && program.includes("MerchantNotAllowed"), `unlisted shop, Gateway skipped: ${shown(res)} ${plain(program)}`);
+      // A made-up order id the Gateway never decided: the adapter must refuse before building anything.
+      const id = solanaMandate.id;
+      const spent = async () => {
+        const v = await call("GET", `${urls.solana}/vaults/${id}`);
+        return v.status === 200 && Number.isSafeInteger(v.body?.spentTetri) ? `${v.body.spentTetri}/${v.body.receiptCount ?? "?"}` : null;
+      };
+      const before = await spent();
+      const res = await call("POST", `${urls.solana}/payments`, { orderId: newId("ord"), mandateId: id, merchantId: "kutaisi-market", amountTetri: 5_000 });
+      const after = await spent();
+      const reason = String(res.body?.error?.details?.reason ?? "");
+      const refused = res.status === 422 && res.body?.error?.code === "SIGN_REFUSED" && reason === "ORDER_UNKNOWN";
+      const untouched = before !== null && before === after;
+      return verdict(refused && untouched, `unlisted shop, made-up order, Gateway skipped: ${shown(res)} ${plain(reason)}; vault spent/receipts ${before ?? "unreadable"} -> ${after ?? "unreadable"}`);
     },
 
     async revoke(): Promise<Result> {

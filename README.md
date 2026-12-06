@@ -312,6 +312,8 @@ What this is, and is not:
 | payment after revoke (adapter) | PASS | HTTP 422 VAULT_REJECTED Revoked mandate_vault refused: Revoked | none |
 | payment after revoke (agent key direct) | PASS | Revoked | [Y3ncUa23...](https://explorer.solana.com/tx/Y3ncUa239bYaLDnddDVj4ZVm3yuDS71rQn9o7D2pgdKyeF7SAZ1zYyoiJ1vXTuCB2Lg8H1YoaA7vi7nfLWMrRXD?cluster=devnet) |
 
+This run predates the adapter's Gateway-order check (branch `k1-adapter-hardening`, not yet re-run on devnet). With it, the "(adapter)" rows above that use a made-up order id (over-allowance, wrong merchant, payment after revoke) and the pending-approval row are refused by the adapter before anything is built or sent (`422 SIGN_REFUSED`, `ORDER_UNKNOWN` / `ORDER_NOT_AUTHORIZED`); the "agent key direct" rows still show the program's own refusals.
+
 **Project checks** (own keys, no 429 retry)
 
 | Run | Result |
@@ -443,7 +445,7 @@ From [services/solana-adapter/AUDIT.md](services/solana-adapter/AUDIT.md) unless
 4. **The vault address can be taken first.** It is seeded by the mandate hash only (`lib.rs:184`) and any signer may create it. The adapter now answers `409 VAULT_ADDRESS_TAKEN` and refuses to pay from it, and the Gateway blocks Solana payments for that mandate, but the real owner still cannot create the vault. Fixing it needs a program change we did not make.
 5. **Key custody.** The adapter process loads the owner, agent **and approver** keys (`services/solana-adapter/src/config.ts:84-86`). A compromised adapter or its machine defeats the on-chain approval rule.
 6. **The program is upgradeable**, and the upgrade authority is the deployer key, which is also the demo owner. Its holder can change every rule above.
-7. A direct `/payments` call with an order id the Gateway does not know is signed and sent if the program allows it, so at or under the threshold it pays without approval.
+7. **Fixed in the adapter, not yet re-run on devnet:** a direct `/payments` call with an order id the Gateway does not know used to be signed and sent if the program allowed it. The Solana adapter pays only orders the Gateway itself authorized (ALLOW, or STEP_UP with an approved approval) for the same mandate, merchant, amount and rail, and refuses everything else, including when the Gateway can't be reached; someone holding the agent key can still call the program directly, where only the on-chain limits (budget, shop list, expiry, per-transaction approval threshold) apply. A Gateway that is taken over can still authorize orders, and the adapter then pays them.
 
 ### No authentication
 

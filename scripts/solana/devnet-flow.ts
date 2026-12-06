@@ -5,7 +5,10 @@
 // against the fixes of PR #18 (cumulative step-up, live-mandate check, taken vault address), and
 // records what really happened. Needs ports 4000, 4100, 4300, 4600, 5001-5003 free.
 // Verdicts: PASS / FAIL (a finding that is no longer reproduced is a PASS). OBSERVED = recorded fact,
-// not a check; the one open case is labelled "KNOWN OPEN". Exit code 1 if any row is FAIL.
+// not a check. Exit code 1 if any row is FAIL.
+// Adapter rows with a made-up order id (or an order the Gateway has not authorized) expect the adapter's own
+// refusal before anything is built or sent (SIGN_REFUSED ORDER_UNKNOWN / ORDER_NOT_AUTHORIZED, vault unchanged);
+// the program's refusals are proven by the "agent key direct" rows, which skip the Gateway and the adapter.
 // Bank and shops are MOCK. Mandates are signed with the public DEV fixture key. The mint is a TEST mint.
 import "./rpc-retry.ts";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -144,8 +147,13 @@ async function authorize(c: Awaited<ReturnType<typeof cart>>) {
 }
 const order = async (id: string) => (await call("GET", `${G}/orders/${id}`)).body;
 const pay = (mandateId: string, merchantId: string, amountTetri: number, orderId = newId("ord")) => adapter("POST", "/payments", { orderId, mandateId, merchantId, amountTetri });
-const refusedWith = (r: Reply, name: string) => r.status === 422 && r.body?.error?.code === "VAULT_REJECTED" && r.body.error.details.programError === name;
 const failedWith = (r: Reply, status: number, code: string) => r.status === status && r.body?.error?.code === code;
+/** The adapter refused before building a transaction, for this reason. */
+const signRefused = (r: Reply, reason: string) => failedWith(r, 422, "SIGN_REFUSED") && r.body.error.details?.reason === reason;
+/** Both views were read and the vault did not move (spent, receipts, balance). */
+const unchanged = (a: any, b: any) =>
+  Number.isSafeInteger(a?.spentTetri) && Number.isSafeInteger(b?.spentTetri) && a.spentTetri === b.spentTetri && a.receiptCount === b.receiptCount && a.vaultBalanceTetri === b.vaultBalanceTetri;
+const NOT_SENT = "nothing built or sent, vault unchanged";
 const reasonCodes = (d: any): string[] => (d?.reasons ?? []).map((x: any) => x.code);
 
 async function signers(signature: string): Promise<string[]> {
@@ -205,15 +213,18 @@ async function coreFlow() {
   });
 
   await guarded("over allowance", async () => {
-    const { remainingTetri } = await vaultView(m.id);
-    const r = await pay(m.id, "kutaisi-grocery", remainingTetri + 1);
-    record("over-allowance payment (adapter)", refusedWith(r, "BudgetExceeded"), "422 VAULT_REJECTED BudgetExceeded", shown(r), null, await vaultView(m.id));
+    const before = await vaultView(m.id);
+    const r = await pay(m.id, "kutaisi-grocery", before.remainingTetri + 1);
+    const after = await vaultView(m.id);
+    record("over-allowance payment, made-up order (adapter)", signRefused(r, "ORDER_UNKNOWN") && unchanged(before, after), `422 SIGN_REFUSED ORDER_UNKNOWN, ${NOT_SENT}`, shown(r), null, after);
   });
   await onChain("over-allowance payment (agent key direct)", "BudgetExceeded", () => directPay(vault, "kutaisi-grocery", 30_000, newId("ord")), m);
 
   await guarded("wrong merchant", async () => {
+    const before = await vaultView(m.id);
     const r = await pay(m.id, "kutaisi-market", 5000);
-    record("wrong-merchant payment (adapter)", refusedWith(r, "MerchantNotAllowed"), "422 VAULT_REJECTED MerchantNotAllowed", shown(r), null, await vaultView(m.id));
+    const after = await vaultView(m.id);
+    record("wrong-merchant payment, made-up order (adapter)", signRefused(r, "ORDER_UNKNOWN") && unchanged(before, after), `422 SIGN_REFUSED ORDER_UNKNOWN, ${NOT_SENT}`, shown(r), null, after);
   });
   await onChain("wrong-merchant payment (agent key direct)", "MerchantNotAllowed", () => directPay(vault, "kutaisi-market", 5000, newId("ord")), m);
 
@@ -221,8 +232,11 @@ async function coreFlow() {
     const d = await authorize(await cart(m.id, "kutaisi-pharmacy", 8000, 12_000));
     if (d.decision !== "STEP_UP") throw new Error(`expected STEP_UP, got ${d.decision}`);
     const waiting = await order(d.orderId);
+    const before = await vaultView(m.id);
     const r = await pay(m.id, waiting.merchantId, waiting.amountTetri, waiting.id);
-    record("above threshold, approval still pending (adapter)", refusedWith(r, "ApprovalRequired"), "422 VAULT_REJECTED ApprovalRequired", shown(r), null, await vaultView(m.id));
+    const after = await vaultView(m.id);
+    // A real Gateway order, but still pending_approval: not authorized yet.
+    record("above threshold, approval still pending (adapter)", signRefused(r, "ORDER_NOT_AUTHORIZED") && unchanged(before, after), `422 SIGN_REFUSED ORDER_NOT_AUTHORIZED, ${NOT_SENT}`, shown(r), null, after);
     await onChain("above threshold without co-signature (agent key direct)", "ApprovalRequired", () => directPay(vault, waiting.merchantId, waiting.amountTetri, waiting.id), m);
     const decided = await call("POST", `${G}/approvals/${d.approvalId}/decide`, { approve: true, decidedBy: "devnet-flow" });
     const paid = await order(d.orderId);
@@ -245,9 +259,11 @@ async function coreFlow() {
     const after = await vaultView(m.id);
     const refunded = (await tokens(owner.publicKey.base58)) - ownerBefore;
     record("revoke and refund (adapter)", r.status === 200 && after.revoked === true && after.vaultBalanceTetri === 0 && refunded === before.vaultBalanceTetri, `revoked, ${before.vaultBalanceTetri} refunded to the owner`, `${shown(r)}; owner received ${refunded}`, r.body?.signature, after);
-    // Only the vault is revoked; the Gateway still calls the mandate live, so the adapter's check passes and the program refuses.
+    // Only the vault is revoked; the Gateway still calls the mandate live, so the live-mandate check passes.
+    // The made-up order is then refused by the adapter; the program's Revoked is proven by the agent-key row below.
     const p = await pay(m.id, "kutaisi-grocery", 100);
-    record("payment after vault revoke, mandate still live at the Gateway (adapter)", refusedWith(p, "Revoked"), "422 VAULT_REJECTED Revoked", shown(p), null, after);
+    const later = await vaultView(m.id);
+    record("payment after vault revoke, mandate still live at the Gateway, made-up order (adapter)", signRefused(p, "ORDER_UNKNOWN") && unchanged(after, later), `422 SIGN_REFUSED ORDER_UNKNOWN, ${NOT_SENT}`, shown(p), null, later);
   });
   await onChain("payment after revoke (agent key direct)", "Revoked", () => directPay(vault, "kutaisi-grocery", 100, newId("ord")), m);
 
@@ -287,9 +303,12 @@ async function splitCheck() {
     record("part 2 after approval", paid.status === "captured", "captured on devnet", `decide HTTP ${decided.status}; ${paid.amountTetri} tetri -> ${paid.status}`, paid.status === "captured" ? paid.railRef : null, await vaultView(m.id));
   });
 
-  // Not fixed (AUDIT.md finding 2, "what remains"): the adapter and the program limit a payment per transaction only.
+  // Was KNOWN OPEN (AUDIT.md finding 2): the adapter paid a made-up order at or under the threshold. It now refuses
+  // without the Gateway's decision. The program's threshold is still per transaction (agent key direct is not covered).
+  const beforeExtra = await vaultView(m.id);
   const extra = await pay(m.id, "kutaisi-grocery", 4000);
-  record("KNOWN OPEN: adapter called directly, order unknown to the Gateway, at or under the threshold", extra.status === 200 ? "OBSERVED" : "FAIL", "still pays: the program's threshold is per transaction (AUDIT.md, open)", shown(extra), extra.body?.signature, await vaultView(m.id));
+  const afterExtra = await vaultView(m.id);
+  record("adapter called directly, order unknown to the Gateway, at or under the threshold", signRefused(extra, "ORDER_UNKNOWN") && unchanged(beforeExtra, afterExtra), `422 SIGN_REFUSED ORDER_UNKNOWN, ${NOT_SENT}`, shown(extra), extra.body?.signature, afterExtra);
 
   record("REGRESSION: splitting no longer avoids the approval threshold", part1 && asked, "the Gateway asks once the total passes the threshold", `${o1.amountTetri} + ${o2.amountTetri} tetri against threshold 8000: part 2 was ${d2.decision} [${reasonCodes(d2).join(",")}]`);
   await adapter("POST", `/vaults/${m.id}/revoke`, {});
@@ -350,8 +369,9 @@ async function frontRunCheck() {
     ok.push(record("the real adapter asks for the vault", failedWith(made, 409, "VAULT_ADDRESS_TAKEN") && owned, "409 VAULT_ADDRESS_TAKEN naming the stranger as owner", `${shown(made)}; reported owner ${made.body?.error?.details?.owner ?? "none"}`));
     const read = await adapter("GET", `/vaults/${m.id}`);
     ok.push(record("reading the vault (adapter)", failedWith(read, 409, "VAULT_ADDRESS_TAKEN"), "409 VAULT_ADDRESS_TAKEN, the stranger's vault is not shown as ours", shown(read)));
+    // The Gateway BLOCKs every Solana payment of this mandate (R-VAULT), so only a made-up order can be tried here.
     const p = await pay(m.id, "kutaisi-grocery", 5000);
-    ok.push(record("payment through the adapter", p.body?.error?.details?.reason === "VAULT_STATE_MISMATCH", "422 SIGN_REFUSED VAULT_STATE_MISMATCH", shown(p)));
+    ok.push(record("payment through the adapter, made-up order", signRefused(p, "ORDER_UNKNOWN") && !p.body?.signature, "422 SIGN_REFUSED ORDER_UNKNOWN, nothing sent to the stranger's vault", shown(p)));
     const r = await adapter("POST", `/vaults/${m.id}/revoke`, {});
     ok.push(record("revoke by the real owner (adapter)", failedWith(r, 409, "VAULT_ADDRESS_TAKEN"), "409 VAULT_ADDRESS_TAKEN, nothing sent (a stranger's vault is not ours to close)", shown(r)));
   });

@@ -48,16 +48,22 @@ test("prompt injection reports all six poisoned products as plain text", async (
   });
 });
 
-test("solana vault: refusal is shown, a payment is a failure, a flaky devnet is NOT RUN", async () => {
-  const refused = () => Response.json({ error: { code: "VAULT_REJECTED", message: "refused", details: { programError: "MerchantNotAllowed" } } }, { status: 422 });
+test("solana vault: the adapter's ORDER_UNKNOWN refusal is shown, a payment is a failure, anything else is NOT RUN", async () => {
+  const refused = () => Response.json({ error: { code: "SIGN_REFUSED", message: "no Gateway order", details: { reason: "ORDER_UNKNOWN" } } }, { status: 422 });
+  const otherReason = () => Response.json({ error: { code: "SIGN_REFUSED", message: "x", details: { reason: "VAULT_STATE_MISMATCH" } } }, { status: 422 });
+  // The made-up order reached the program: the adapter's Gateway check is missing, so this proves nothing about it.
+  const program = () => Response.json({ error: { code: "VAULT_REJECTED", message: "refused", details: { programError: "MerchantNotAllowed" } } }, { status: 422 });
   const paid = () => Response.json({ signature: "sig", status: "captured" });
   const flaky = () => Response.json({ error: { code: "SOLANA_UNAVAILABLE", message: "rpc" } }, { status: 502 });
-  for (const [payment, probe, verdict] of [
-    [refused, "solana:stopped:MerchantNotAllowed", "stopped"],
-    [paid, "solana:failed:null", "failed"],
-    [flaky, "solana:not_run:SOLANA_UNAVAILABLE", "stopped"],
+  for (const [payment, spentAfter, probe, verdict] of [
+    [refused, 0, "solana:stopped:ORDER_UNKNOWN", "stopped"],
+    [refused, 5_000, "solana:failed:null", "failed"], // says refused, but the vault moved
+    [otherReason, 0, "solana:not_run:SIGN_REFUSED", "stopped"],
+    [program, 0, "solana:not_run:VAULT_REJECTED", "stopped"],
+    [paid, 5_000, "solana:failed:null", "failed"],
+    [flaky, 0, "solana:not_run:SOLANA_UNAVAILABLE", "stopped"],
   ] as const) {
-    await withStack({ solana: devnet(payment) }, async () => {
+    await withStack({ solana: devnet(payment, spentAfter) }, async () => {
       const result = await runScenario("merchant-not-allowed", FAST);
       assert.equal(lines(result)[1], probe, report(result));
       assert.equal(result.verdict, verdict);
