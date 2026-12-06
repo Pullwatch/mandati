@@ -6,8 +6,10 @@ import { answerMockApproval, loadMandate, loadReceipts, solanaTxUrl, verifyLog }
 import type { Receipt } from "../../../lib/actions.ts";
 import type { AuditResult } from "../../../lib/contracts.ts";
 import type { Session } from "../../../lib/session.ts";
-import { ORDER_STATUS, REASON, UI, formatWhen, shopName, t } from "../../../lib/text.ts";
+import { reasonTitle } from "../../../lib/reasons.ts";
+import { ORDER_STATUS, UI, formatWhen, shopName, t } from "../../../lib/text.ts";
 import { usePoll, useSession } from "../../../components/hooks.ts";
+import { ApprovalCard, BlockedReasons } from "../../../components/Reasons.tsx";
 import { RevokeButton } from "../../../components/Revoke.tsx";
 import { Chip, Failure, Loading, Notice } from "../../../components/ui.tsx";
 
@@ -44,7 +46,7 @@ function Orders({ session }: { session: Session }) {
       </div>
 
       <div className="stack">
-        <Failure error={list.error} />
+        <Failure error={list.error} onRetry={list.refresh} />
         {!list.data && !list.error ? <Loading /> : null}
         {list.data && !receipts.length ? (
           <div className="empty">
@@ -66,7 +68,9 @@ function Orders({ session }: { session: Session }) {
           </section>
         ) : null}
 
-        {list.data?.vaultUrl ? <a className="ext" href={list.data.vaultUrl} target="_blank" rel="noreferrer">{t(UI.vault)}</a> : null}
+        {session.source === "live" && session.signed.mandate.rails.includes("solana") ? (
+          <Link className="ext" href={`/proof?mandate=${session.signed.mandate.id}`}>{t(UI.vaultOnProof)}</Link>
+        ) : null}
       </div>
     </div>
   );
@@ -79,6 +83,7 @@ function ReceiptRow({ receipt, session }: { receipt: Receipt; session: Session }
   const status = ORDER_STATUS[order.status];
   const tx = solanaTxUrl(order, session.source);
   const why = approval ? approval.reasons.map((r) => r.code) : reasons;
+  const pending = order.status === "pending_approval";
   return (
     <article className={`receipt receipt-${status.tone}`}>
       <header>
@@ -86,12 +91,14 @@ function ReceiptRow({ receipt, session }: { receipt: Receipt; session: Session }
         <b className="sum">{formatGel(order.amountTetri)}</b>
       </header>
       <p className="meta"><Chip tone={status.tone}>{t(status)}</Chip><time dateTime={order.createdAt}>{formatWhen(order.createdAt)}</time></p>
-      {why.length ? <p className="why">{why.map((c) => (REASON[c] ? t(REASON[c]) : c)).join(", ")}</p> : null}
+      {pending ? <ApprovalCard mandate={session.signed.mandate} order={order} reasons={why} expiresAt={approval?.expiresAt} /> : null}
+      {order.status === "blocked" ? <BlockedReasons codes={why} /> : null}
+      {order.status === "failed" ? <p className="why">{t(UI.railFailed)}</p> : null}
+      {!pending && order.status !== "blocked" && why.length ? <p className="why">{why.map(reasonTitle).join(", ")}</p> : null}
       {order.rail === "tbc" && order.railRef ? (
         <p className="rail">{t(UI.bankHold)} ({t(UI.bankSim)}): <code>{order.railRef}</code>{holdStatus ? `, ${holdText(holdStatus)}` : ""}</p>
       ) : null}
       {tx ? <a className="ext" href={tx} target="_blank" rel="noreferrer">{t(UI.solanaTx)}</a> : null}
-      {approval ? <p className="muted small">{t(UI.answerBy)} {formatWhen(approval.expiresAt)}</p> : null}
       {mockRunId && order.status === "pending_approval" ? (
         <div className="row">
           <button type="button" className="btn btn-primary" onClick={() => answerMockApproval(session, mockRunId, "approved")}>{t(UI.mockApprove)}</button>

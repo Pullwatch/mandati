@@ -82,7 +82,7 @@ export const PROOF = {
   chainAbsent: T("ამ შეკვეთის ქვითარი ჯაჭვზე არ არის", "No on-chain receipt for this order"),
   chainOlder: T("ბოლო ქვითრებში არ ჩანს (ადაპტერი მხოლოდ უახლესებს აბრუნებს)", "Not among the newest receipts (the adapter returns only those)"),
   chainUnread: T("ჯაჭვზე ვერ შემოწმდა", "Could not be checked on chain"),
-  refusedBy: T("რელსმა უარი თქვა", "The rail refused"),
+  refusedBy: T("გადახდის რელსის უარი", "The rail refused"),
   otherReceipts: T("ჯაჭვის სხვა ქვითრები (Gateway-ს შეკვეთის გარეშე)", "Other on-chain receipts (no Gateway order)"),
   receiptsUnlisted: T("ქვითრების სია ჯაჭვიდან ვერ წაიკითხა. ეს არ ნიშნავს, რომ გადახდა არ ყოფილა.", "The receipt list could not be read from the chain. That is not the same as none."),
 

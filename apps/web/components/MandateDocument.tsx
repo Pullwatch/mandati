@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatGel } from "@mandati/shared";
 import { loadMandate } from "../lib/actions.ts";
 import { ServiceError } from "../lib/api.ts";
+import { FAMILY, readFamily } from "../lib/family.ts";
 import { setSession } from "../lib/session.ts";
 import type { Session } from "../lib/session.ts";
 import { CATEGORY, RAIL, UI, formatWhen, t } from "../lib/text.ts";
@@ -18,6 +19,8 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
   const view = usePoll(`mandate:${m.id}:${session.revokedAt}`, () => loadMandate(session), 4000);
   const [draw] = useState(fresh);
   const status = view.data?.status;
+  const family = readFamily(m.note);
+  const note = family ? family.note : m.note;
 
   return (
     <div className="split">
@@ -39,18 +42,25 @@ export function MandateDocument({ session, fresh }: { session: Session; fresh: b
         {view.data ? (
           <SpendRuler budgetTetri={m.budgetTetri} spentTetri={view.data.spentTetri} heldTetri={view.data.heldTetri} leftTetri={view.data.remainingBudgetTetri} />
         ) : view.error ? null : <Loading />}
-        <Failure error={view.error} />
+        <Failure error={view.error} onRetry={view.refresh} />
 
         <dl className="terms">
           <div><dt>{t(UI.validUntil)}</dt><dd>{formatWhen(m.expiresAt)}</dd></div>
           <div><dt>{t(UI.rails)}</dt><dd>{m.rails.map((r) => t(RAIL[r])).join(", ")}</dd></div>
-          {m.note ? <div><dt>{t(UI.note)}</dt><dd>{m.note}</dd></div> : null}
+          {family ? (
+            <>
+              <div><dt>{t(FAMILY.sumFrom)}</dt><dd>{family.sender}</dd></div>
+              <div><dt>{t(FAMILY.sumTo)}</dt><dd>{family.recipient}, {m.deliveryCity === "Kutaisi" ? "ქუთაისი" : m.deliveryCity}</dd></div>
+            </>
+          ) : null}
+          {note ? <div><dt>{t(UI.note)}</dt><dd>{note}</dd></div> : null}
           <div><dt>{t(UI.fingerprint)}</dt><dd className="hash" title={session.mandateHash}>{session.mandateHash.slice(0, 8)} {session.mandateHash.slice(8, 16)} … {session.mandateHash.slice(-8)}</dd></div>
         </dl>
 
         {status === "active" ? (
           <>
             <Link href="/shop" className="btn btn-primary">{t(UI.goShop)}</Link>
+            <Link href={`/proof?mandate=${m.id}`} className="btn btn-quiet">{t(UI.seeProof)}</Link>
             <RevokeButton session={session} onDone={view.refresh} />
             <p className="muted small">{t(UI.newMandateWarn)}</p>
           </>

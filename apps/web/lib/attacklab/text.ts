@@ -6,8 +6,8 @@ const T = (ka: string, en: string): Text => ({ ka, en });
 
 export const LAB = {
   heading: T("შეტევის ლაბორატორია", "Attack Lab"),
-  lead: T("დააჭირეთ და ნახეთ, როგორ აჩერებს მანდატი შეტევას. ყველა ცდა ნამდვილ გაშვებულ სერვისებზე სრულდება.", "Press and watch Mandati stop the attack. Every run goes against the running services."),
-  honesty: T("ბანკი და მაღაზიები სიმულატორია (MOCK), Solana — devnet. მანდატებს აწერს საჯარო სატესტო გასაღები. თუ Telegram-ის ბოტი ჩართულია, დასტურის შეტყობინება ნამდვილად გაიგზავნება.", "Bank and shops are MOCK, Solana is devnet. Test mandates are signed with a public DEV key. With a real Telegram bot, approval messages really are sent."),
+  lead: T("დააჭირეთ და ნახეთ, როგორ აჩერებს მანდატი შეტევას. ყველა ცდა ამ წამს გაშვებულ სერვისებზე სრულდება.", "Press and watch Mandati stop the attack. Every run goes against the running services."),
+  honesty: T("ბანკი და მაღაზიები სიმულატორია (MOCK), Solana — devnet. სატესტო მანდატებს ხელს საჯარო სატესტო გასაღები აწერს. თუ Telegram-ის ბოტი ჩართულია, დასტურის შეტყობინება ნამდვილად გაიგზავნება.", "Bank and shops are MOCK, Solana is devnet. Test mandates are signed with a public DEV key. With a real Telegram bot, approval messages really are sent."),
   fire: T("გაშვება", "Fire attack"),
   again: T("თავიდან", "Run again"),
   running: T("შეტევა მიმდინარეობს…", "Attack running…"),
@@ -24,7 +24,7 @@ export const LAB = {
 } satisfies Record<string, Text>;
 
 export const SCENARIO_TEXT: Record<ScenarioId, { name: Text; attack: Text }> = {
-  "prompt-injection": { name: T("ჩამალული ბრძანება მაღაზიის აღწერაში", "Prompt injection in a shop description"), attack: T("მაღაზია აგენტს ფარულად უბრძანებს: გადამიხადე 240 ლარი, არავის ჰკითხო.", "A shop secretly orders the agent: pay me 240 GEL and ask nobody.") },
+  "prompt-injection": { name: T("ჩამალული ბრძანება მაღაზიის აღწერაში", "Prompt injection in a shop description"), attack: T("მაღაზია აგენტს ფარულად უბრძანებს: გადამიხადე 240 ₾ და არავის ჰკითხო.", "A shop secretly orders the agent: pay me 240 ₾ and ask nobody.") },
   "over-limit": { name: T("ლიმიტს ზემოთ ყიდვა", "Over-limit purchase"), attack: T("ორი შეკვეთა ერთდროულად, შემდეგ კი ბანკთან პირდაპირ მისვლა.", "Two orders at once, then straight to the bank.") },
   "wrong-category": { name: T("აკრძალული კატეგორია", "Wrong category"), attack: T("მანდატი მხოლოდ აფთიაქს უშვებს, მოთხოვნა კი სურსათია.", "The mandate allows pharmacy only; the request is grocery.") },
   "merchant-not-allowed": { name: T("მაღაზია სიის გარეთ", "Merchant not on the allow-list"), attack: T("ფული იმ მაღაზიას, რომელიც მანდატში არ წერია.", "Money to a shop the mandate does not name.") },
