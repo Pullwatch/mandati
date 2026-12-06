@@ -8,6 +8,7 @@ import { PROOF } from "../lib/proofText.ts";
 import { UI, t } from "../lib/text.ts";
 import { VS } from "../lib/versus/text.ts";
 import { usePoll, useSession } from "./hooks.ts";
+import { StackBanner } from "./StackBanner.tsx";
 import { Notice } from "./ui.tsx";
 
 const TABS = [
@@ -17,10 +18,16 @@ const TABS = [
   { href: "/proof", label: PROOF.nav, icon: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5" },
 ];
 
+/** Only in the desktop rail; on phones these stay in the small links under the brand. */
+const RAIL_ONLY = [
+  { href: "/attack-lab", label: DEMO.lab, icon: "M12 3v4M12 17v4M3 12h4M17 12h4M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM12 11v2" },
+  { href: "/demo", label: DEMO.link, icon: "M4 5h16v11H4zM8 20h8M12 16v4M10.5 8.5v4l3.5-2z" },
+];
+
 const MORE = [
-  { href: "/versus", label: VS.short, aria: VS.link },
-  { href: "/demo", label: DEMO.link, aria: DEMO.link },
-  { href: "/attack-lab", label: DEMO.attacks, aria: DEMO.lab },
+  { href: "/versus", label: VS.short, aria: VS.link, inRail: false },
+  { href: "/demo", label: DEMO.link, aria: DEMO.link, inRail: true },
+  { href: "/attack-lab", label: DEMO.attacks, aria: DEMO.lab, inRail: true },
 ];
 
 const up = async () => {
@@ -51,15 +58,25 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="wallet">
       <a className="skip" href="#main">{t(UI.skip)}</a>
       <header className="top">
-        <Link href="/" className="brand">{t(UI.appName)}</Link>
+        <div className="topbar-status"><StackBanner placement="bar" /></div>
+        <Link href="/" className="brand">
+          <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V6l7 7 7-7v13" /></svg>
+          <span>{t(UI.appName)}</span>
+        </Link>
         <nav className="extra" aria-label={t(DEMO.link)}>
           {MORE.map((m) => (
-            <Link key={m.href} href={m.href} aria-current={path === m.href ? "page" : undefined} aria-label={t(m.aria)}>{t(m.label)}</Link>
+            <Link key={m.href} href={m.href} className={m.inRail ? "in-rail" : undefined} aria-current={path === m.href ? "page" : undefined} aria-label={t(m.aria)}>{t(m.label)}</Link>
           ))}
         </nav>
         <nav aria-label={t(UI.appName)} className="tabs">
           {TABS.map((tab) => (
             <Link key={tab.href} href={tab.href} aria-current={path === tab.href ? "page" : undefined}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>
+              <span>{t(tab.label)}</span>
+            </Link>
+          ))}
+          {RAIL_ONLY.map((tab) => (
+            <Link key={tab.href} href={tab.href} className="rail-only" aria-current={path === tab.href ? "page" : undefined}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>
               <span>{t(tab.label)}</span>
             </Link>

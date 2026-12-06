@@ -63,3 +63,31 @@ export function StaleMandate() {
 export function Loading() {
   return <p className="loading muted" role="status">{t(UI.loading)}</p>;
 }
+
+/** Page header: big title, small grey subtitle, the page's one primary action on the right. */
+export function PageHead({ title, sub, action, children }: { title: ReactNode; sub?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="page-head">
+      <div className="page-title">
+        <h1>{title}</h1>
+        {sub ? <p className="sub">{sub}</p> : null}
+        {children}
+      </div>
+      {action ? <div className="page-action">{action}</div> : null}
+    </header>
+  );
+}
+
+/** A quiet line drawing for empty states: a blank slip with a pen. Decorative only. */
+export function EmptyArt() {
+  return (
+    <svg className="empty-art" viewBox="0 0 120 80" aria-hidden="true" focusable="false">
+      <path d="M22 12h52l12 12v44H22z" />
+      <path d="M74 12v12h12" />
+      <path d="M32 34h36M32 44h28M32 54h20" />
+      <path d="M80 62l18-18 6 6-18 18h-6z" />
+      <path d="M94 48l6 6" />
+      <path d="M8 72h104" />
+    </svg>
+  );
+}

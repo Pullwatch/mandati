@@ -8,7 +8,7 @@
 .tag-key dd { margin: 0; }
 
 .tag { display: inline-block; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; line-height: 1; padding: 0.25rem 0.4rem; border-radius: 3px; white-space: nowrap; }
-.tag-chain { background: var(--ok); color: #fff; }
+.tag-chain { background: var(--accent); color: #fff; }
 .tag-local { border: 1px solid var(--ink-2); color: var(--ink-2); }
 
 .wallet .links { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }

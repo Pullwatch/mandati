@@ -12,17 +12,16 @@ import { usePoll, useSession } from "../../../components/hooks.ts";
 import { CartPicker } from "../../../components/CartPicker.tsx";
 import { CART } from "../../../lib/cartText.ts";
 import { RunView } from "../../../components/RunView.tsx";
-import { Failure, Loading, Notice } from "../../../components/ui.tsx";
+import { EmptyArt, Failure, Loading, Notice, PageHead } from "../../../components/ui.tsx";
 
 export default function ShopPage() {
   const session = useSession();
   if (session === undefined) return <Loading />;
   if (session === null) {
     return (
-      <div className="column">
-        <h1>{t(UI.shopHeading)}</h1>
-        <p className="lead">{t(UI.needMandate)}</p>
-        <Link href="/" className="btn btn-primary">{t(UI.makeMandate)}</Link>
+      <div className="page">
+        <PageHead title={t(UI.shopHeading)} sub={t(UI.shopLead)} action={<Link href="/" className="btn btn-primary">{t(UI.makeMandate)}</Link>} />
+        <div className="empty"><EmptyArt /><p>{t(UI.needMandate)}</p></div>
       </div>
     );
   }
@@ -67,14 +66,14 @@ function Shop({ session }: { session: Session }) {
   }
 
   return (
-    <div className="split">
-      <div className="intro">
-        <h1>{t(UI.shopHeading)}</h1>
-        <p className="lead">{t(UI.shopLead)}</p>
-        {mandate.data ? <p className="balance"><span>{t(UI.left)}</span><b>{formatGel(mandate.data.remainingBudgetTetri)}</b></p> : null}
-      </div>
+    <div className="page">
+      <PageHead
+        title={t(UI.shopHeading)}
+        sub={t(UI.shopLead)}
+        action={mandate.data ? <p className="balance"><span>{t(UI.left)}</span><b>{formatGel(mandate.data.remainingBudgetTetri)}</b></p> : null}
+      />
 
-      <div className="stack">
+      <div className="stack shop-body">
         {inactive ? <Notice tone="no">{t(UI.needActive)}</Notice> : null}
         <CartPicker mandate={session.signed.mandate} remainingTetri={mandate.data?.remainingBudgetTetri} disabled={inactive} onRequest={setText} />
         <form className="composer" onSubmit={submit}>
@@ -94,7 +93,7 @@ function Shop({ session }: { session: Session }) {
         {gone ? <Notice tone="wait">{t(UI.runLost)}</Notice> : <Failure error={polled.error} onRetry={polled.refresh} />}
         <Failure error={mandate.error} onRetry={mandate.refresh} />
         {polled.data ? <RunView session={session} run={polled.data} /> : run && !polled.error ? <Loading /> : null}
-        {!run ? <div className="empty"><p>{t(UI.noRun)}</p></div> : null}
+        {!run ? <div className="empty"><EmptyArt /><p>{t(UI.noRun)}</p></div> : null}
       </div>
     </div>
   );
