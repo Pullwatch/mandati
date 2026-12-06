@@ -9,6 +9,8 @@ import type { RunStatus } from "../../../lib/contracts.ts";
 import type { Session } from "../../../lib/session.ts";
 import { UI, t } from "../../../lib/text.ts";
 import { usePoll, useSession } from "../../../components/hooks.ts";
+import { CartPicker } from "../../../components/CartPicker.tsx";
+import { CART } from "../../../lib/cartText.ts";
 import { RunView } from "../../../components/RunView.tsx";
 import { Failure, Loading, Notice } from "../../../components/ui.tsx";
 
@@ -74,11 +76,17 @@ function Shop({ session }: { session: Session }) {
 
       <div className="stack">
         {inactive ? <Notice tone="no">{t(UI.needActive)}</Notice> : null}
+        <CartPicker mandate={session.signed.mandate} remainingTetri={mandate.data?.remainingBudgetTetri} disabled={inactive} onRequest={setText} />
         <form className="composer" onSubmit={submit}>
-          <label htmlFor="request" className="sr-only">{t(UI.requestLabel)}</label>
-          <textarea id="request" rows={4} maxLength={1000} value={text} placeholder={t(UI.requestExample)} onChange={(e) => setText(e.target.value)} />
-          <div className="row between">
+          <details>
+            <summary>{t(CART.editRequest)}</summary>
+            <label htmlFor="request" className="sr-only">{t(UI.requestLabel)}</label>
+            <textarea id="request" rows={4} maxLength={1000} value={text} placeholder={t(UI.requestExample)} onChange={(e) => setText(e.target.value)} />
+            <p className="muted small">{t(CART.notNow)}</p>
             <button type="button" className="btn btn-link" onClick={() => setText(t(UI.requestExample))}>{t(UI.useExample)}</button>
+          </details>
+          <div className="row between">
+            <span className="chip chip-idle">{t(CART.oneTime)}</span>
             <button type="submit" className="btn btn-primary" disabled={busy || inactive || !text.trim()}>{busy ? t(UI.sending) : t(UI.send)}</button>
           </div>
         </form>

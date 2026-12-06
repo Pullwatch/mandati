@@ -4,12 +4,15 @@
 
 export type ServiceName = "gateway" | "agent" | "tbc" | "solana";
 
+/** MOCK shops: the only thing the web app may ask them is their public catalog (read-only). */
+export type ShopService = "shop-pharmacy" | "shop-grocery" | "shop-market";
+
 type Route = [method: "GET" | "POST", path: RegExp];
 
 const ID = "[A-Za-z0-9_-]{1,100}";
 const re = (p: string) => new RegExp(`^${p}$`);
 
-const ALLOWED: Record<ServiceName, Route[]> = {
+const ALLOWED: Record<ServiceName | ShopService, Route[]> = {
   gateway: [
     ["GET", re("health")],
     ["POST", re("mandates")],
@@ -34,7 +37,20 @@ const ALLOWED: Record<ServiceName, Route[]> = {
     ["GET", re("health")],
     ["GET", re(`vaults/${ID}`)],
   ],
+  "shop-pharmacy": [["GET", re("catalog")]],
+  "shop-grocery": [["GET", re("catalog")]],
+  "shop-market": [["GET", re("catalog")]],
 };
+
+export const SHOP_URLS: Record<ShopService, string> = {
+  "shop-pharmacy": "http://localhost:5001",
+  "shop-grocery": "http://localhost:5002",
+  "shop-market": "http://localhost:5003",
+};
+
+export function isShopService(s: string): s is ShopService {
+  return Object.hasOwn(SHOP_URLS, s);
+}
 
 export const DEFAULT_SERVICE_URLS: Record<ServiceName, string> = {
   gateway: "http://localhost:4000",
@@ -44,9 +60,9 @@ export const DEFAULT_SERVICE_URLS: Record<ServiceName, string> = {
 };
 
 export function isServiceName(s: string): s is ServiceName {
-  return Object.hasOwn(ALLOWED, s);
+  return Object.hasOwn(DEFAULT_SERVICE_URLS, s);
 }
 
 export function isAllowed(service: string, method: string, path: string): boolean {
-  return isServiceName(service) && ALLOWED[service].some(([m, p]) => m === method && p.test(path));
+  return (isServiceName(service) || isShopService(service)) && ALLOWED[service].some(([m, p]) => m === method && p.test(path));
 }
