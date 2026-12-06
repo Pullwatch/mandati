@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { installHostedDemoFetch } from "../lib/hostedDemo.ts";
 import { HOSTED_DEMO } from "../lib/hostedRoutes.ts";
 import { PART_NAME, STATE_NAME, STATUS_TEXT, StackStatus } from "../lib/status.ts";
 import { t } from "../lib/text.ts";
@@ -10,6 +11,9 @@ async function load(): Promise<StackStatus> {
   const res = await fetch("/api/status", { cache: "no-store" });
   return StackStatus.parse(await res.json());
 }
+
+// Hosted demo: answer /api/* from recorded data before any page asks. No-op without the flag.
+installHostedDemoFetch();
 
 /** Pages wrapped in the Shell: there the Shell shows the status in its top bar instead. */
 const SHELL_PATHS = new Set(["/", "/shop", "/orders", "/proof", "/attack-lab", "/demo", "/versus"]);

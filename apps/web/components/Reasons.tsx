@@ -1,4 +1,5 @@
 "use client";
+import { DemoApproveButtons } from "./HostedDemo.tsx";
 import type { IntentMandate } from "@mandati/shared";
 import { ASK, explainAsk } from "../lib/explain.ts";
 import { REASON_INFO, isReason } from "../lib/reasons.ts";
@@ -36,7 +37,7 @@ export function BlockedReasons({ codes }: { codes: readonly string[] }) {
   );
 }
 
-type AskProps = { mandate: IntentMandate; order: { amountTetri: number; merchantId: string }; reasons: readonly string[]; expiresAt?: string | undefined };
+type AskProps = { mandate: IntentMandate; order: { amountTetri: number; merchantId: string; approvalId?: string | undefined }; reasons: readonly string[]; expiresAt?: string | undefined };
 
 export function ApprovalCard({ mandate, order, reasons, expiresAt }: AskProps) {
   const x = explainAsk(mandate, order, reasons);
@@ -50,6 +51,7 @@ export function ApprovalCard({ mandate, order, reasons, expiresAt }: AskProps) {
         <div><dt>{t(ASK.yesHead)}</dt><dd><Both x={ASK.yes} /></dd></div>
         <div><dt>{t(ASK.noHead)}</dt><dd><Both x={ASK.no} /></dd></div>
       </dl>
+      <DemoApproveButtons approvalId={order.approvalId} />
       {expiresAt ? <p className="why-until"><b>{t(UI.answerBy)} {formatWhen(expiresAt)}</b><Both x={ASK.silence} /></p> : null}
       <p className="muted small">{reasons.map((r) => <code key={r}>{r} </code>)}</p>
     </section>

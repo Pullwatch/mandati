@@ -1,6 +1,7 @@
 // Hosted demo mode: routing with and without the flag, and the recorded-data network answers what the phone loaders parse.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import mandateFixture from "@mandati/shared/fixtures/mandate.signed.json" with { type: "json" };
 import { createClient } from "../lib/api.ts";
 import { DEMO_MANDATE_ID, decideDemoApproval, demoFetch, isHostedDemo, resetHostedDemo } from "../lib/hostedDemo.ts";
 import { hostedRedirects } from "../lib/hostedRoutes.ts";
@@ -22,12 +23,11 @@ test("flag off: no redirects, behavior as today", () => {
   assert.ok(moreItems(false).includes("demoPanel"));
 });
 
-test("flag on: / goes to the phone, local-only pages to the notice", () => {
+test("flag on: desktop app is the default, only the live /demo panel goes to the notice", () => {
   assert.equal(isHostedDemo({ NEXT_PUBLIC_HOSTED_DEMO: "1" }), true);
   const r = hostedRedirects(true);
-  assert.deepEqual(r[0], { source: "/", destination: "/control/phone", permanent: false });
-  assert.ok(r.some((x) => x.source === "/shop" && x.destination === "/local-stack"));
-  assert.ok(r.every((x) => x.source !== "/control/phone"));
+  assert.deepEqual(r, [{ source: "/demo", destination: "/local-stack", permanent: false }]);
+  for (const page of ["/", "/shop", "/orders", "/proof", "/attack-lab", "/versus", "/control/phone"]) assert.ok(r.every((x) => x.source !== page), page);
   assert.ok(!moreItems(true).includes("demoPanel"));
 });
 
@@ -74,4 +74,35 @@ test("attack lab and versus answers pass their contracts", async () => {
     const res = await demoFetch("/api/versus", { method: "POST", body: JSON.stringify({ case: id }) });
     assert.ok(parseVersusResult(await res.json()), id);
   }
+});
+
+test("desktop flow on the fake layer: register own mandate, run, approve, audit, shop catalog, revoke", async () => {
+  resetHostedDemo();
+  let now = Date.now();
+  const c = client(() => now);
+  const signed = { ...mandateFixture, mandate: { ...mandateFixture.mandate, id: "mnd_desktopdemo2026x", createdAt: new Date(now).toISOString(), expiresAt: new Date(now + 7 * 86_400_000).toISOString() } };
+  const reg = await c.registerMandate(signed as never);
+  assert.equal(reg.mandateId, "mnd_desktopdemo2026x");
+  assert.equal((await c.getMandate(reg.mandateId)).status, "active");
+  const { runId } = await c.startRun(reg.mandateId, "paracetamol and bread");
+  now += 3000;
+  const run = await c.getRun(runId);
+  assert.equal(run.mandateId, reg.mandateId);
+  const step = run.orders.find((o) => o.decision === "STEP_UP")!;
+  assert.ok(step.approvalId && decideDemoApproval(step.approvalId, true));
+  assert.equal((await c.getRun(runId)).status, "done");
+  assert.equal((await c.listOrders(reg.mandateId)).length, 2);
+  assert.equal((await c.listOrders(DEMO_MANDATE_ID)).length, 0); // the phone's mandate is separate
+  const log = await c.listAudit(reg.mandateId);
+  assert.equal(log[0]?.type, "mandate.registered");
+  assert.deepEqual(await c.verifyAudit(reg.mandateId), { ok: true });
+  for (const shop of ["shop-pharmacy", "shop-grocery", "shop-market"]) {
+    const res = await demoFetch(`/api/${shop}/catalog`);
+    assert.ok(res.ok && Array.isArray(await res.json()), shop);
+  }
+  assert.equal((await demoFetch(`/api/solana/vaults/${reg.mandateId}`)).status, 404); // no placeholder vault for a desktop mandate
+  assert.equal((await demoFetch(`/api/solana/vaults/${DEMO_MANDATE_ID}`)).status, 200);
+  await c.revokeMandate(reg.mandateId);
+  assert.equal((await c.getMandate(reg.mandateId)).status, "revoked");
+  await assert.rejects(c.startRun(reg.mandateId, "bread"));
 });

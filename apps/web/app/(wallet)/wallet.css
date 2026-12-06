@@ -435,3 +435,8 @@
 
   .wallet .attacks { grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: var(--s2); }
 }
+
+/* Hosted demo only (NEXT_PUBLIC_HOSTED_DEMO=1): recorded data label + link to the phone view. */
+.topbar-status .demo-badge { margin: 0.4rem 1rem; }
+.phone-view { white-space: nowrap; }
+.demo-approve { margin-top: 0.75rem; }
