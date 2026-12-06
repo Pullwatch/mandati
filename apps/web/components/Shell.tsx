@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { api, isDown } from "../lib/actions.ts";
+import { PROOF } from "../lib/proofText.ts";
 import { UI, t } from "../lib/text.ts";
 import { usePoll, useSession } from "./hooks.ts";
 import { Notice } from "./ui.tsx";
@@ -12,6 +13,7 @@ const TABS = [
   { href: "/", label: UI.navMandate, icon: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5" },
   { href: "/shop", label: UI.navShop, icon: "M4 8h16l-1.5 12h-13zM9 8V6a3 3 0 0 1 6 0v2" },
   { href: "/orders", label: UI.navOrders, icon: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" },
+  { href: "/proof", label: PROOF.nav, icon: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5" },
 ];
 
 const up = async () => {

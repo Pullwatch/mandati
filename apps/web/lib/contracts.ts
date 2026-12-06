@@ -4,7 +4,7 @@ import { AuditEntry, Cart, InjectionFlag, MandateId, Order, SignedMandate, Tetri
 
 export const AuditLog = z.array(AuditEntry);
 
-export const Health = z.object({ ok: z.boolean(), service: z.string(), mode: z.string() });
+export const Health = z.object({ ok: z.boolean(), service: z.string(), mode: z.string(), missing: z.array(z.string()).optional() });
 export type Health = z.infer<typeof Health>;
 
 export const Registered = z.object({ mandateId: MandateId, mandateHash: z.string(), status: z.literal("active") });
@@ -52,12 +52,45 @@ export const Hold = z.object({
 });
 export type Hold = z.infer<typeof Hold>;
 
+/** A Solana address or transaction signature: base58, so it is safe to put in an Explorer URL. */
+export const Base58 = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,90}$/);
+
+const ExplorerUrl = z.url().startsWith("https://explorer.solana.com/");
+
+export const VaultReceipt = z.object({
+  receipt: Base58,
+  orderId: z.string().min(1),
+  merchant: z.string().min(1),
+  amountTetri: Tetri,
+  paidAt: z.string(),
+  approved: z.boolean(),
+  signature: Base58.nullable(),
+  explorer: ExplorerUrl,
+});
+export type VaultReceipt = z.infer<typeof VaultReceipt>;
+
+/** GET /vaults/:mandateId: the chain state as the solana-adapter read it (docs/API.md). */
 export const Vault = z.object({
-  vault: z.string(),
+  vault: Base58,
+  vaultToken: Base58,
+  programId: Base58,
+  owner: Base58,
+  agent: Base58,
+  approver: Base58,
+  mint: Base58,
+  mandateId: z.string(),
+  mandateHash: z.string(),
   budgetTetri: Tetri,
   spentTetri: Tetri,
+  remainingTetri: Tetri,
+  vaultBalanceTetri: Tetri.nullable(),
+  stepUpAboveTetri: Tetri,
   expiresAt: z.string(),
+  expired: z.boolean(),
   revoked: z.boolean(),
-  explorer: z.url().startsWith("https://explorer.solana.com/").optional(),
+  merchants: z.array(z.string()),
+  receiptCount: Tetri.nullable(),
+  receipts: z.array(VaultReceipt).nullable(),
+  explorer: ExplorerUrl,
 });
 export type Vault = z.infer<typeof Vault>;

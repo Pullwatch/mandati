@@ -33,3 +33,10 @@
 - The lab server presses approve on approvals of its own throwaway mandates (decidedBy attack-lab). With a real Telegram token each such attack sends a real message. The route has no login: anyone who reaches :3000 can fire it.
 - Next: browser/projector check; run on Luka's machine with devnet keys; Georgian proofread; test imports other services' sources read-only (in-process stack).
 - Needed from the other side: Luka: run the "merchant not on the allow-list" attack with devnet keys; OK a DECISIONS.md line for the web endpoint /api/attack-lab/run (the web server now calls approval decide and tbc /holds for lab mandates).
+
+## Proof page (branch k2-proof, checkpoint 1 of 4; koiafk gave this session the whole K2 web lane)
+- Done: http://localhost:3000/proof (?mandate=mnd_...): signature (verified in the browser), canonical hash (vs audit log and vault), Gateway decisions with reason codes, on-chain vault, receipts with devnet Explorer links, Audit verify button (Gateway + browser re-check). Every field labelled ON-CHAIN VERIFIABLE or LOCAL; adapter down / unconfigured / mock mandate show UNAVAILABLE, no numbers. Proof tab added; service worker cache v2. Proxy unchanged (GET solana/vaults/:id was already allowed; test added).
+- Checked: web tests (11 new) and type check; production build; browser at 375px and 1280px against this branch's services on spare ports (TBC mandate, STEP_UP approved directly on the scratch Gateway, audit verify OK); unconfigured adapter read through the proxy.
+- NOT verified: a real devnet vault and its Explorer links (no keys on this machine). The vault view has only been tested on a hand-made vault object, never rendered with real chain data.
+- Next: checkpoint 2 legit vs unauthorized; 3 Georgian UX; 4 polish.
+- Needed from the other side: Luka: open /proof for a solana-only mandate with devnet keys.
